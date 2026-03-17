@@ -1,0 +1,22 @@
+# virtual environment
+virenv/
+venv/
+
+# python cache
+__pycache__/
+*.pyc
+
+# database
+db.sqlite3
+
+# environment variables
+.env
+
+# mac files
+.DS_Store
+
+# migrations cache
+*.sqlite3
+
+# logs
+*.log

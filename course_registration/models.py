@@ -1,0 +1,176 @@
+from django.conf import settings
+from django.db import models
+
+# Create your models here.
+
+class Department(models.Model):
+    
+    name = models.CharField(max_length = 100)
+    code = models.CharField(max_length = 3, unique = True)
+    
+    def __str__(self):
+        return self.code
+    
+
+class StudentProfile(models.Model):
+    
+    YEAR_CHOICES = [
+        ("FR", "Freshman"), 
+        ("SO", "Sophomore"), 
+        ("JR", "Junior"), 
+        ("SR", "Semior"), 
+        ("GR", "Graduate")
+    ]
+    
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete= models.CASCADE)
+    department = models.ForeignKey(Department, on_delete = models.CASCADE)
+    student_id = models.CharField(max_length=20, unique=True)
+    year_of_study = models.CharField(max_length = 2, choices = YEAR_CHOICES)
+    
+    def __str__(self):
+        return f"{self.user.get_full_name()} ({self.student_id})"
+ 
+class InstructorProfile(models.Model):
+    
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete= models.CASCADE)
+    department = models.ForeignKey(Department, on_delete = models.CASCADE)
+    employee_id = models.CharField(max_length=20, unique=True)
+    designation = models.CharField(max_length=100)
+
+    def __str__(self):
+        return f"{self.user.get_full_name()} ({self.employee_id})"
+    
+
+class Course(models.Model):
+    title = models.CharField(max_length = 100)
+    course_code = models.CharField(max_length=20, unique=True)
+    description = models.TextField(blank = True)
+    credits = models.PositiveIntegerField()
+    department = models.ForeignKey(Department, on_delete=models.CASCADE)
+    
+    def __str__(self):
+        return f"{self.title} ({self.course_code})"
+    
+
+# each course can have mul prereq ; CoursePrerequisite is a self-join table for Course.
+
+
+class CoursePrerequisite(models.Model):
+    #what ML requires rows that Ml is main course 
+    #The course that requires prerequisites
+    course = models.ForeignKey(Course, on_delete=models.CASCADE, related_name="prerequisites") #course that needs pre req
+    prerequisite_course = models.ForeignKey(
+        Course, on_delete = models.CASCADE, related_name = "required_for"
+    ) #  where Linear Algebra is used as a prerequisite
+    
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition= ~models.Q(course = models.F("prerequisite_course")),
+                name="course_cannot_be_its_own_prerequisite",
+            ), 
+            models.UniqueConstraint(
+                fields=["course", "prerequisite_course"],
+                name = "unique_course_prerequisite"
+            ),
+        ]
+    
+
+
+class Semester(models.Model):
+    name = models.CharField(max_length = 100)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    registration_open_date = models.DateField()
+    registration_close_date = models.DateField()
+
+    def __str__(self):
+        return self.name
+    
+
+class Classroom(models.Model):
+    building_name = models.CharField(max_length=100)
+    room_number = models.CharField(max_length=20)
+    capacity = models.IntegerField()
+
+    def __str__(self):
+        return f"{self.building_name}-{self.room_number}"  
+    
+class CompletedCourse(models.Model):
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE)
+    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    semester = models.ForeignKey(Semester, on_delete = models.SET_NULL, null = True, blank = True)
+    grade = models.CharField(max_length=5)
+    completed_on = models.DateField()   
+    
+    def __str__(self):
+        return f"{self.course.title}-{self.semester.name}"  
+    
+    
+class CourseOffering(models.Model):
+    
+    STATUS_CHOICES = [
+        ("OPEN", "Open"), 
+        ("CLOSED", "Closed"),
+        ("CANCELLED", "Cancelled")
+    ]
+    
+    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    semester = models.ForeignKey(Semester, on_delete=models.CASCADE)
+    instructor = models.ForeignKey(InstructorProfile, on_delete=models.SET_NULL, null=True)
+    classroom = models.ForeignKey(Classroom, on_delete=models.SET_NULL, null=True)
+    
+    max_capacity = models.IntegerField()
+    enrolled_count = models.IntegerField(default=0)
+    
+    status = models.CharField(max_length = 10, choices= STATUS_CHOICES, default = "OPEN" )
+    
+    def __str__(self):
+        return f"{self.course.course_code} - {self.semester.name}"
+    
+
+class Enrollment(models.Model):
+    STATUS_CHOICES = [
+        ("ENROLLED", "Enrolled"),
+        ("WAITLISTED", "Waitlisted"),
+        ("DROPPED", "Dropped"),
+    ]
+
+    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE)
+    course_offering = models.ForeignKey(CourseOffering, on_delete=models.CASCADE)
+
+    status = models.CharField(max_length=15, choices=STATUS_CHOICES)
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+    
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields = ["student", "course_offering"],
+                name="unique_student_course_offering",
+            )
+        ]
+    
+    def __str__(self):
+        return f"{self.student.student_id} - {self.course_offering}"
+
+class CourseMeeting(models.Model):
+    
+    DAY_CHOICES = [
+        ("MON","Monday"),
+        ("TUE","Tuesday"),
+        ("WED","Wednesday"),
+        ("THU","Thursday"),
+        ("FRI","Friday"),      
+    ]
+    
+    #oferings.meeting.all() #meeting is a set by django
+    course_offering = models.ForeignKey(CourseOffering, on_delete = models.CASCADE, related_name = "meetings")
+    
+    day_of_week = models.CharField(max_length = 3, choices = DAY_CHOICES)
+    start_time = models.TimeField()
+    end_time = models.TimeField()
+
+    def __str__(self):
+        return f"{self.course_offering} - {self.day_of_week}"
+    
+
