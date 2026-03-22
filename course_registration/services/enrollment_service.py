@@ -43,10 +43,10 @@ def check_capacity(course_offering):
     if course_offering.enrolled_count >= course_offering.max_capacity:
         raise CapacityFullError("This course offering is already full.")
 
-def check_prerequisites(course_offering, student):
-    prereqs = CoursePrerequisite.objects.filter(
-        course=course_offering.course # id
-    ).select_related("prerequisite_course") 
+def check_prereq(course_offering, student):
+    prereq_links = CoursePrerequisite.objects.filter(
+        course=course_offering.course
+    ).select_related("prerequisite_course")
 
     completed_course_ids = set(
         CompletedCourse.objects.filter(student=student)
@@ -54,9 +54,12 @@ def check_prerequisites(course_offering, student):
     )
 
     missing = []
-    for prereq in prereqs:
-        if prereq.prerequisite_course_id not in completed_course_ids:
-            missing.append(prereq.prerequisite_course.course_code)
+
+    for prereq_link in prereq_links:
+        required_course = prereq_link.prerequisite_course
+
+        if required_course.id not in completed_course_ids:
+            missing.append(required_course.course_code)
 
     if missing:
         raise PrerequisiteNotMetError(
