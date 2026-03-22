@@ -1,0 +1,12 @@
+{% extends "home.html" %}
+
+{% block title %}Instructor Dashboard{% endblock %}
+
+{% block content %}
+<div class="card shadow-lg border-0">
+    <div class="card-body p-4">
+        <h2 class="fw-bold mb-2">Instructor Dashboard</h2>
+        <p class="text-muted mb-0">Welcome, {{ request.user.first_name|default:request.user.username }}.</p>
+    </div>
+</div>
+{% endblock %}
