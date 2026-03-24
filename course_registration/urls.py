@@ -1,10 +1,15 @@
 from django.urls import path
 from .views import *
+from course_registration import views
 
 urlpatterns = [
     path('', home, name="home"),
     #In path(), NEVER start with / — Django already assumes it.
-    path('student/student_dashboard', student_dashboard, name = "student_dashboard"),
+    path('student/student_dashboard', views.student_dashboard, name = "student_dashboard"),
+    path("student/register/<int:semester_id>/", views.student_registration, name="student_registration"),
+    path("student/offerings/<int:offering_id>/enroll/", views.enroll_in_course, name="enroll_in_course"),
+    path("student/enrollments/", views.my_enrollments, name="my_enrollments"),
+    
     path("instructor/dashboard/", instructor_dashboard, name="instructor_dashboard"),
-    path("student/register/<int:semester_id>/", student_registration, name="student_registration"),
+
 ]

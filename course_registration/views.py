@@ -36,12 +36,12 @@ def student_dashboard(request):
             messages.error(request, "Registration is not open for this semester.")
             return redirect("student_dashboard")
 
-        return redirect("course_offering_list", semester_id=semester.id)
+        return redirect("student_registration", semester_id=semester.id)
 
     return render(request, "course_registration/student_dashboard.html", {"student": student, "semesters": semesters})
 
 @login_required
-def course_offering_list(request, semester_id):
+def student_registration(request, semester_id):
     student = request.user.studentprofile # if any related name is given in student model while binding use we can use that 
     
     semester = get_object_or_404(Semester, id = semester_id) # raises 404 if not found. semester = none
@@ -58,15 +58,23 @@ def course_offering_list(request, semester_id):
                             order_by("course__course_code")
     
     
-    active_enrollements = Enrollment.objects.filter(student = student, 
-                                                    course_offering__semester = semester, status = "ENROLLED").\
-                                                        values_list("course_offering_id", flat=True)
+    active_enrollments = Enrollment.objects.filter(
+                            student=student,
+                            course_offering__semester=semester,
+                            status="ENROLLED",
+                        ).select_related("course_offering__course").prefetch_related("course_offering__meetings")
+
+    active_offering_ids = set(
+        active_enrollments.values_list("course_offering_id", flat=True)
+    )
     
     context = {
         "student": student, 
         "semester": semester,
         "course_list": course_offerings,
-        "active_enrollments": active_enrollements
+        "active_enrollments": active_enrollments,
+        "active_offering_ids": active_offering_ids,
+
     }
 
     return render(request, "course_registration/course_offering_list.html", context)    
@@ -118,11 +126,6 @@ def my_enrollments(request):
             "enrollments": enrollments,
         },
     )
-    
-@login_required
-def student_registration(request, semester_id):
-    semester = get_object_or_404(Semester, id=semester_id)
-    return render(request, "student/student_registration.html", {"semester": semester})
 
 @login_required
 def instructor_dashboard(request):
