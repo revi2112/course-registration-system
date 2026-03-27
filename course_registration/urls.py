@@ -9,6 +9,8 @@ urlpatterns = [
     path("student/register/<int:semester_id>/", views.student_registration, name="student_registration"),
     path("student/offerings/<int:offering_id>/enroll/", views.enroll_in_course, name="enroll_in_course"),
     path("student/enrollments/", views.my_enrollments, name="my_enrollments"),
+    path("student/drop/<int:offering_id>/", views.drop_course, name="drop_course"),
+
     
     path("instructor/dashboard/", instructor_dashboard, name="instructor_dashboard"),
 
