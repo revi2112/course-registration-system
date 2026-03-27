@@ -43,11 +43,11 @@ def check_capacity(course_offering):
     if course_offering.enrolled_count >= course_offering.max_capacity:
         raise CapacityFullError("This course offering is already full.")
 
-def check_prereq(course_offering, student):
+def check_prerequisites(student, course_offering):
     prereq_links = CoursePrerequisite.objects.filter(
         course=course_offering.course
     ).select_related("prerequisite_course")
-
+    print(prereq_links)
     completed_course_ids = set(
         CompletedCourse.objects.filter(student=student)
         .values_list("course_id", flat=True)
@@ -60,7 +60,7 @@ def check_prereq(course_offering, student):
 
         if required_course.id not in completed_course_ids:
             missing.append(required_course.course_code)
-
+    print(missing, "misssingsss")
     if missing:
         raise PrerequisiteNotMetError(
             f"Missing prerequisite(s): {', '.join(missing)}"
@@ -87,12 +87,12 @@ def check_schedule_conflict(student, course_offering):
         existing_offering = enrollment.course_offering
         existing_meetings = list(existing_offering.meetings.all())
         
-    for meeting in course_meetings:
-        for ext_meeting in existing_meetings:
-            if meetings_overlap(meeting, ext_meeting):
-                 raise ScheduleConflictError(
-                        f"Schedule conflict with {existing_offering.course.course_code}"
-                    )
+        for meeting in course_meetings:
+            for ext_meeting in existing_meetings:
+                if meetings_overlap(meeting, ext_meeting):
+                    raise ScheduleConflictError(
+                            f"Schedule conflict with {existing_offering.course.course_code}"
+                        )
 
 #Treat everything inside this function as one all-or-nothing database transaction.
 @transaction.atomic
@@ -125,10 +125,8 @@ def drop_enrollment(student, course_offering):
     enrollment.status = "DROPPED"
     enrollment.save(update_fields=["status"])
     
-    if course_offering.enrolled_count >0:
-        course_offering.enrolled_count -= 1
-        course_offering.save(update_fields=["enrolled_count"])
-
+    CourseOffering.objects.filter(id = course_offering.id, enrolled_count__gt = 0 ).update(enrolled_count=F("enrolled_count") - 1)
+    
     return enrollment
 
 #slect_related , prefetch_related

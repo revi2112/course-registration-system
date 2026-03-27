@@ -4,7 +4,7 @@ from django.utils import timezone
 from django.contrib.auth.decorators import login_required
 
 from course_registration.models import *
-from course_registration.services.enrollment_service import EnrollmentError, enroll_student
+from course_registration.services.enrollment_service import EnrollmentError, drop_enrollment, enroll_student
 
 # Create your views here.
 
@@ -29,23 +29,23 @@ def student_dashboard(request):
 
     if request.method == "POST":
         semester_id = request.POST.get("semester_id")
+        print(semester_id)
         semester = get_object_or_404(Semester, id=semester_id)
         today = timezone.localdate()
 
         if not (semester.registration_open_date <= today <= semester.registration_close_date):
             messages.error(request, "Registration is not open for this semester.")
+            print("no redirect")
             return redirect("student_dashboard")
-
+        print("rediect is supposed to happen now")
         return redirect("student_registration", semester_id=semester.id)
 
-    return render(request, "course_registration/student_dashboard.html", {"student": student, "semesters": semesters})
+    return render(request, "student/student_dashboard.html", {"student": student, "semesters": semesters})
 
 @login_required
 def student_registration(request, semester_id):
     student = request.user.studentprofile # if any related name is given in student model while binding use we can use that 
-    
     semester = get_object_or_404(Semester, id = semester_id) # raises 404 if not found. semester = none
-    
     today = timezone.localdate()
     if not (semester.registration_open_date <= today <= semester.registration_close_date):
         messages.error(request, "Registration is not open for this semester.")
@@ -76,8 +76,7 @@ def student_registration(request, semester_id):
         "active_offering_ids": active_offering_ids,
 
     }
-
-    return render(request, "course_registration/course_offering_list.html", context)    
+    return render(request, "student/student_registration.html", context)    
     
 @login_required                  
 def enroll_in_course(request, offering_id):
@@ -95,7 +94,7 @@ def enroll_in_course(request, offering_id):
     except EnrollmentError as e:
         messages.error(request, str(e))
 
-    return redirect("course_offering_list", semester_id=course_offering.semester.id)
+    return redirect("student_registration", semester_id=course_offering.semester.id)
 
 
 @login_required    
@@ -120,12 +119,29 @@ def my_enrollments(request):
 
     return render(
         request,
-        "course_registration/my_enrollments.html",
+        "student/student_registration.html",
         {
             "student": student,
             "enrollments": enrollments,
         },
     )
+    
+def drop_course(request, offering_id):
+    if request.method != "POST":
+        return redirect("my_enrollments")
+    
+    student = request.user.studentprofile
+    # without select related djnago will do another db fectch to get the course and semester table concents when using the object
+    course_offering = get_object_or_404(CourseOffering.objects.select_related("course", "semester") , id = offering_id)
+    
+    try:
+        drop_enrollment(student, course_offering)
+        messages.success(request, f"Dropped {course_offering.course.course_code} successfully")
+    except EnrollmentError as e:
+        messages.error(request, str(e))
+        
+    return redirect("my_enrollments")
+
 
 @login_required
 def instructor_dashboard(request):

@@ -3,14 +3,129 @@
 {% block title %}Student Registration{% endblock %}
 
 {% block content %}
-<div class="card shadow-lg border-0">
-    <div class="card-body p-4">
-        <h3 class="fw-bold mb-2">Course Registration</h3>
-        <p class="text-muted">Selected semester: <strong>{{ semester.name }}</strong></p>
+<div class="container-fluid mt-4">
 
-        <hr>
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
 
-        <p class="mb-0">Registration page content will go here next.</p>
+    <div class="mb-3">
+        <h3 class="fw-bold mb-1">Register for Classes</h3>
+        <p class="text-muted mb-0">
+            Semester: <strong>{{ semester.name }}</strong>
+        </p>
     </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <h5 class="fw-bold mb-3">Available Course Offerings</h5>
+
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Course Code</th>
+                            <th>Title</th>
+                            <th>Instructor</th>
+                            <th>Capacity</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for offering in course_list %}
+                        <tr>
+                            <td>{{ offering.course.course_code }}</td>
+                            <td>{{ offering.course.title }}</td>
+                            <td>
+                                {{ offering.instructor.user.first_name }}
+                                {{ offering.instructor.user.last_name }}
+                            </td>
+                            <td>{{ offering.enrolled_count }} / {{ offering.max_capacity }}</td>
+                            <td>{{ offering.status }}</td>
+                            <td>
+                                {% if offering.id in active_offering_ids %}
+                                    <span class="badge bg-success">Enrolled</span>
+                                {% elif offering.enrolled_count >= offering.max_capacity %}
+                                    <span class="badge bg-secondary">Full</span>
+                                {% else %}
+                                    <form method="post" action="{% url 'enroll_in_course' offering.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-primary">Add</button>
+                                    </form>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted">No course offerings available.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-3">Weekly Schedule</h5>
+                    <p class="text-muted mb-0">Schedule view comes next.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-body">
+                    <h5 class="fw-bold mb-3">My Current Enrollments</h5>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Course</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for enrollment in active_enrollments %}
+                                <tr>
+                                    <td>
+                                        {{ enrollment.course_offering.course.course_code }}
+                                        - {{ enrollment.course_offering.course.title }}
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-success">{{ enrollment.status }}</span>
+                                    </td>
+                                    <td>
+                                        <form method="post" action="{% url 'drop_course' enrollment.course_offering.id %}">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm btn-outline-danger">Drop</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="3" class="text-center text-muted">No active enrollments.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+
 </div>
 {% endblock %}
