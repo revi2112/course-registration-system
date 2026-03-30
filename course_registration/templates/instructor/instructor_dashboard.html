@@ -1,12 +1,74 @@
-{% extends "home.html" %}
+{% extends "base/home.html" %}
 
 {% block title %}Instructor Dashboard{% endblock %}
 
 {% block content %}
-<div class="card shadow-lg border-0">
-    <div class="card-body p-4">
-        <h2 class="fw-bold mb-2">Instructor Dashboard</h2>
-        <p class="text-muted mb-0">Welcome, {{ request.user.first_name|default:request.user.username }}.</p>
+<div class="container mt-4">
+
+    <div class="card shadow-lg border-0 mb-4">
+        <div class="card-body p-4">
+            <h2 class="fw-bold mb-2">Instructor Dashboard</h2>
+            <p class="text-muted mb-0">
+                Welcome, {{ request.user.first_name|default:request.user.username }}.
+            </p>
+        </div>
     </div>
+
+    <div class="card shadow-sm mb-4">
+        <div class="card-header fw-bold">
+            Courses {% if semester %} - {{ semester.name }}{% endif %}
+        </div>
+
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Course Code</th>
+                            <th>Title</th>
+                            <th>Students Enrolled</th>
+                            <th>Capacity</th>
+                            <th>Location</th>
+                            <th>Meetings</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for offering in offerings %}
+                        <tr>
+                            <td>{{ offering.course.course_code }}</td>
+                            <td>{{ offering.course.title }}</td>
+                            <td>{{ offering.enrolled_count }}</td>
+                            <td>{{ offering.max_capacity }}</td>
+                            <td>
+                                {% if offering.classroom %}
+                                    {{ offering.classroom.building }} {{ offering.classroom.room_number }}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% for meeting in offering.meetings.all %}
+                                    <div>
+                                        {{ meeting.day_of_week }} :
+                                        {{ meeting.start_time|time:"g:i A" }} - {{ meeting.end_time|time:"g:i A" }}
+                                    </div>
+                                {% empty %}
+                                    <span class="text-muted">No meetings</span>
+                                {% endfor %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center text-muted">
+                                No course offerings assigned.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
 </div>
 {% endblock %}

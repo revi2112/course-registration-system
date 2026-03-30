@@ -142,7 +142,33 @@ def drop_course(request, offering_id):
         
     return redirect("my_enrollments")
 
-
 @login_required
 def instructor_dashboard(request):
-    return render(request, "instructor/instructor_dashboard.html")
+    instructor = request.user.instructorprofile
+    today = timezone.localdate()
+
+    semester = (
+        Semester.objects.filter(start_date__lte=today, end_date__gte=today)
+        .order_by("-start_date")
+        .first()
+    )
+
+    if semester:
+        offerings = (
+            CourseOffering.objects.filter(instructor=instructor, semester=semester)
+            .select_related("course", "semester", "classroom")
+            .prefetch_related("meetings")
+            .order_by("course__course_code")
+        )
+    else:
+        offerings = CourseOffering.objects.none()
+
+    return render(
+        request,
+        "instructor/instructor_dashboard.html",
+        {
+            "instructor": instructor,
+            "offerings": offerings,
+            "semester": semester,
+        },
+    )
