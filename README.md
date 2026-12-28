@@ -1,5 +1,7 @@
 # 🎓 Course Registration System
 
+[![Tests](https://github.com/revi2112/course-registration-system/actions/workflows/tests.yml/badge.svg)](https://github.com/revi2112/course-registration-system/actions/workflows/tests.yml)
+
 A full-stack web application built with **Django 6** that manages course registration for students, instructors, and administrators. The system enforces real-world academic constraints — prerequisite validation, schedule conflict detection, and capacity management — through a clean service layer with atomic database transactions.
 
 ---
@@ -129,6 +131,8 @@ In production, run `python manage.py collectstatic` (files go to `staticfiles/`)
 ```bash
 python manage.py test course_registration
 ```
+
+GitHub Actions runs the same suite (plus a missing-migrations check) on every push and pull request — see `.github/workflows/tests.yml`.
 
 ### Creating Your Own Data
 
