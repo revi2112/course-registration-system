@@ -23,6 +23,13 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # See https://docs.djangoproject.com/en/6.0/howto/deployment/checklist/
 
 # Configuration comes from environment variables; see .env.example.
+
+
+def _csv_env(name, default):
+    """Comma-separated env var as a list, with whitespace and empty entries removed."""
+    return [item.strip() for item in os.environ.get(name, default).split(",") if item.strip()]
+
+
 # Off unless explicitly enabled; manage.py turns it on for local development.
 DEBUG = os.environ.get("DJANGO_DEBUG", "0") == "1"
 
@@ -32,10 +39,10 @@ if not SECRET_KEY:
         raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DJANGO_DEBUG=0")
     SECRET_KEY = 'django-insecure-53try6lr$)j%!i1x5wpvtqv&&p_)5t-tazv)mp5u&z*g&lov1s'  # dev only
 
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ALLOWED_HOSTS = _csv_env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
 # Full origins (scheme + host), e.g. https://courses.example.edu — needed for POSTs behind HTTPS.
-CSRF_TRUSTED_ORIGINS = [o for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o]
+CSRF_TRUSTED_ORIGINS = _csv_env("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 
 if not DEBUG:
     SESSION_COOKIE_SECURE = True
@@ -121,7 +128,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = os.environ.get("DJANGO_TIME_ZONE", "UTC")
 
 USE_I18N = True
 

@@ -51,7 +51,7 @@
                             <td>
                                 {% for meeting in offering.meetings.all %}
                                     <div>
-                                        {{ meeting.day_of_week }} :
+                                        {{ meeting.get_day_of_week_display }}:
                                         {{ meeting.start_time|time:"g:i A" }} - {{ meeting.end_time|time:"g:i A" }}
                                     </div>
                                 {% empty %}

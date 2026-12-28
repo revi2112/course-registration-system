@@ -67,18 +67,26 @@ def check_capacity(course_offering):
         raise CapacityFullError("This course offering is already full.")
 
 
-def missing_prerequisites(student, course):
-    """Course codes of prerequisites the student has not passed, sorted."""
-    passed_course_ids = {
+def passed_course_ids(student):
+    """Ids of courses the student completed with a passing grade."""
+    return {
         course_id
         for course_id, grade in CompletedCourse.objects.filter(student=student).values_list("course_id", "grade")
         if grade.strip().upper() not in FAILING_GRADES
     }
-    prereq_links = CoursePrerequisite.objects.filter(course=course).select_related("prerequisite_course")
+
+
+def missing_prerequisites(student, course, passed_ids=None):
+    """Course codes of prerequisites the student has not passed, sorted.
+
+    Pass `passed_ids` (and prefetch `prerequisites__prerequisite_course`) to avoid per-course queries.
+    """
+    if passed_ids is None:
+        passed_ids = passed_course_ids(student)
     return sorted(
         link.prerequisite_course.course_code
-        for link in prereq_links
-        if link.prerequisite_course_id not in passed_course_ids
+        for link in course.prerequisites.all()
+        if link.prerequisite_course_id not in passed_ids
     )
 
 
@@ -202,7 +210,9 @@ def promote_from_waitlist(course_offering):
         _take_seat(course_offering)
         candidate.status = "ENROLLED"
         candidate.waitlisted_at = None
-        candidate.save(update_fields=["status", "waitlisted_at"])
+        candidate.enrolled_at = timezone.now()
+        candidate.promotion_unseen = True
+        candidate.save(update_fields=["status", "waitlisted_at", "enrolled_at", "promotion_unseen"])
         return candidate
     return None
 
@@ -230,6 +240,15 @@ def drop_enrollment(student, course_offering):
         )
         fill_open_seats(course_offering)
     return enrollment
+
+
+def pop_promotion_notices(student):
+    """Messages for promotions the student hasn't been told about yet; marks them as seen."""
+    unseen = Enrollment.objects.filter(student=student, promotion_unseen=True)
+    codes = sorted(unseen.values_list("course_offering__course__course_code", flat=True))
+    if codes:
+        unseen.update(promotion_unseen=False)
+    return [f"Good news: you were moved off the waitlist into {code}." for code in codes]
 
 
 @transaction.atomic

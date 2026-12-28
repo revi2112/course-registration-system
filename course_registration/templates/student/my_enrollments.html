@@ -71,10 +71,14 @@
                             {% endif %}
                         </td>
                         <td>
+                            {% if enrollment.can_change %}
                             <form method="post" action="{% url 'drop_course' offering.id %}">
                                 {% csrf_token %}
                                 <button type="submit" class="btn btn-sm btn-outline-danger">{% if enrollment.position %}Leave waitlist{% else %}Drop{% endif %}</button>
                             </form>
+                            {% else %}
+                            <span class="text-muted small">Registration closed</span>
+                            {% endif %}
                         </td>
                     </tr>
                     {% endwith %}

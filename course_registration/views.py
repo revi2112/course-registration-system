@@ -15,6 +15,7 @@ from course_registration.services.enrollment_service import (
     enroll_student,
     join_waitlist,
     missing_prerequisites,
+    passed_course_ids,
     waitlist_position,
 )
 from course_registration.services.schedule import build_weekly_schedule
@@ -84,9 +85,10 @@ def student_registration(request, semester_id):
     course_offerings = (
         CourseOffering.objects.filter(semester=semester)
         .select_related("course", "instructor__user", "classroom")
-        .prefetch_related("meetings")
+        .prefetch_related("meetings", "course__prerequisites__prerequisite_course")
         .order_by("course__course_code")
     )
+    passed_ids = passed_course_ids(student)
     my_enrollments = {
         e.course_offering_id: e
         for e in Enrollment.objects.filter(
@@ -100,7 +102,7 @@ def student_registration(request, semester_id):
         rows.append({
             "offering": offering,
             "seats_left": max(offering.max_capacity - offering.enrolled_count, 0),
-            "missing_prereqs": missing_prerequisites(student, offering.course),
+            "missing_prereqs": missing_prerequisites(student, offering.course, passed_ids),
             "state": _offering_state(offering, mine.status if mine else None),
             "position": waitlist_position(mine) if mine else None,
         })
@@ -169,8 +171,11 @@ def my_enrollments(request):
         )
     )
 
+    today = timezone.localdate()
     for enrollment in enrollments:
         enrollment.position = waitlist_position(enrollment)
+        semester = enrollment.course_offering.semester
+        enrollment.can_change = semester.registration_open_date <= today <= semester.registration_close_date
 
     # The timetable and credit total cover the most recent semester the student is enrolled in.
     enrolled = [e for e in enrollments if e.status == "ENROLLED"]

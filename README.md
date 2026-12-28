@@ -117,6 +117,7 @@ Settings are read from environment variables (see `.env.example`):
 | `DJANGO_DEBUG` | `1` via `manage.py`, `0` via `wsgi`/`asgi` | `1` for development, `0` for production |
 | `DJANGO_SECRET_KEY` | dev key (only when `DEBUG=1`) | Required in production — startup fails without it |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated host names |
+| `DJANGO_TIME_ZONE` | `UTC` | School's time zone (e.g. `America/New_York`); registration dates open and close at local midnight |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | *(empty)* | Comma-separated origins such as `https://courses.example.edu`; needed when served over HTTPS |
 
 In production, run `python manage.py collectstatic` (files go to `staticfiles/`) so the admin keeps its styling.

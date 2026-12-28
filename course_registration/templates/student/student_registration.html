@@ -39,7 +39,7 @@
                             <td>{{ offering.instructor.user.get_full_name|default:"TBA" }}</td>
                             <td class="small">
                                 {% for meeting in offering.meetings.all %}
-                                    {{ meeting.day_of_week }} {{ meeting.start_time|time:"H:i" }}–{{ meeting.end_time|time:"H:i" }}<br>
+                                    {{ meeting.get_day_of_week_display }} {{ meeting.start_time|time:"H:i" }}–{{ meeting.end_time|time:"H:i" }}<br>
                                 {% empty %}TBA{% endfor %}
                             </td>
                             <td>{{ row.seats_left }} / {{ offering.max_capacity }}</td>

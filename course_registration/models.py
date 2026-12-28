@@ -189,6 +189,8 @@ class Enrollment(models.Model):
     enrolled_at = models.DateTimeField(auto_now_add=True)
     # Queue order for WAITLISTED rows; None for any other status.
     waitlisted_at = models.DateTimeField(null=True, blank=True)
+    # Set when promoted off the waitlist; cleared once the student has been told.
+    promotion_unseen = models.BooleanField(default=False)
     
     class Meta:
         constraints = [
