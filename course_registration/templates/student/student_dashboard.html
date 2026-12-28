@@ -6,6 +6,7 @@
 <div class="card shadow-lg">
     <div class="card-body p-4">
         <h3 class="fw-bold mb-2">Student Dashboard</h3>
+        {% if open_semesters %}
         <p class="text-muted mb-4">Select a semester to continue to course registration.</p>
 
         <form method="post">
@@ -15,14 +16,27 @@
                 <label for="semester_id" class="form-label">Semester</label>
                 <select name="semester_id" id="semester_id" class="form-select" required>
                     <option value="">Choose a semester</option>
-                    {% for semester in semesters %}
-                        <option value="{{ semester.id }}">{{ semester.name }}</option>
+                    {% for semester in open_semesters %}
+                        <option value="{{ semester.id }}">{{ semester.name }} (registration closes {{ semester.registration_close_date|date:"M j" }})</option>
                     {% endfor %}
                 </select>
             </div>
 
             <button type="submit" class="btn btn-dark">Continue</button>
         </form>
+        {% else %}
+        <p class="text-muted mb-0">No semesters are open for registration right now.</p>
+        {% endif %}
+
+        {% if upcoming_semesters %}
+        <hr>
+        <h6 class="fw-bold">Coming up</h6>
+        <ul class="list-unstyled mb-0 text-muted">
+            {% for semester in upcoming_semesters %}
+            <li>{{ semester.name }} — registration opens {{ semester.registration_open_date|date:"M j, Y" }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

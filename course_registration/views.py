@@ -48,8 +48,8 @@ def _parse_int(value):
 
 @student_required
 def student_dashboard(request):
-    semesters = Semester.objects.all().order_by("-start_date")
     student = request.user.studentprofile
+    today = timezone.localdate()
 
     if request.method == "POST":
         semester = Semester.objects.filter(pk=_parse_int(request.POST.get("semester_id"))).first()
@@ -63,7 +63,16 @@ def student_dashboard(request):
             return redirect("student_dashboard")
         return redirect("student_registration", semester_id=semester.id)
 
-    return render(request, "student/student_dashboard.html", {"student": student, "semesters": semesters})
+    context = {
+        "student": student,
+        "open_semesters": Semester.objects.filter(
+            registration_open_date__lte=today, registration_close_date__gte=today
+        ).order_by("registration_close_date"),
+        "upcoming_semesters": Semester.objects.filter(registration_open_date__gt=today).order_by(
+            "registration_open_date"
+        ),
+    }
+    return render(request, "student/student_dashboard.html", context)
 
 def _offering_state(offering, my_status):
     if my_status in ("ENROLLED", "WAITLISTED"):
