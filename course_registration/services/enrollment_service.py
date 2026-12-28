@@ -296,19 +296,49 @@ def pop_promotion_notices(student):
 
     A promotion later undone (e.g. dropped by an admin) is cleared without a message.
     """
-    codes = []
+    promoted, cancelled = [], []
     for enrollment in _unseen_promotions(student):
         # Conditional update: if two requests read the same row, only one clears it and shows the notice.
         claimed = Enrollment.objects.filter(pk=enrollment.pk, promotion_unseen=True).update(promotion_unseen=False)
         if claimed and enrollment.status == "ENROLLED":
-            codes.append(enrollment.course_offering.course.course_code)
-    return [f"Good news: you were moved off the waitlist into {code}." for code in sorted(codes)]
+            promoted.append(enrollment.course_offering.course.course_code)
+    for enrollment in _unseen_cancellations(student):
+        claimed = Enrollment.objects.filter(pk=enrollment.pk, cancellation_unseen=True).update(
+            cancellation_unseen=False
+        )
+        if claimed:
+            offering = enrollment.course_offering
+            cancelled.append(f"{offering.course.course_code} ({offering.semester.name})")
+    return [f"Good news: you were moved off the waitlist into {code}." for code in sorted(promoted)] + [
+        f"{label} was cancelled. You have been removed from it." for label in sorted(cancelled)
+    ]
 
 
 def _unseen_promotions(student):
     return list(
         Enrollment.objects.filter(student=student, promotion_unseen=True).select_related("course_offering__course")
     )
+
+
+def _unseen_cancellations(student):
+    return list(
+        Enrollment.objects.filter(student=student, cancellation_unseen=True).select_related(
+            "course_offering__course", "course_offering__semester"
+        )
+    )
+
+
+@transaction.atomic
+def cancel_offering(course_offering):
+    """Cancel the offering: drop every enrolled/waitlisted student and flag a one-time notice for each.
+
+    Applies regardless of the registration window. Returns how many students were dropped.
+    """
+    course_offering = _lock_offering(course_offering)
+    CourseOffering.objects.filter(pk=course_offering.pk).update(status="CANCELLED", enrolled_count=0)
+    return Enrollment.objects.filter(
+        course_offering=course_offering, status__in=["ENROLLED", "WAITLISTED"]
+    ).update(status="DROPPED", waitlisted_at=None, promotion_unseen=False, cancellation_unseen=True)
 
 
 @transaction.atomic

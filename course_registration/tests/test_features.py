@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from course_registration.models import CourseOffering, Enrollment, Semester
 from course_registration.services.enrollment_service import (
+    cancel_offering,
     enroll_student,
     join_waitlist,
     pop_promotion_notices,
@@ -118,3 +119,61 @@ class InstructorRosterTest(TestCase):
         rows = list(csv.reader(io.StringIO(self.roster().content.decode())))
 
         self.assertEqual(rows[1][1], "Smith, Jr.")
+
+
+class CancelOfferingTest(TestCase):
+    def setUp(self):
+        self.offering = make_offering(make_course("CS101"), make_semester(), capacity=1)
+        self.alice, self.bob = make_student("alice"), make_student("bob")
+        enroll_student(self.alice, self.offering)
+        join_waitlist(self.bob, self.offering)
+        self.request = RequestFactory().post("/admin/")
+        self.request.user = get_user_model().objects.create_superuser("root", password="x")
+        self.request._messages = SimpleNamespace(add=lambda *args, **kwargs: None)
+        self.offering_admin = admin.site._registry[CourseOffering]
+
+    def assert_all_dropped(self):
+        self.offering.refresh_from_db()
+        self.assertEqual(self.offering.enrolled_count, 0)
+        self.assertEqual(set(Enrollment.objects.values_list("status", flat=True)), {"DROPPED"})
+
+    def admin_save(self, status):
+        self.offering.status = status
+        self.offering.save()
+        form = SimpleNamespace(instance=self.offering, save_m2m=lambda: None)
+        self.offering_admin.save_related(self.request, form, formsets=[], change=True)
+
+    def test_cancel_drops_enrolled_and_waitlisted(self):
+        self.assertEqual(cancel_offering(self.offering), 2)
+        self.assert_all_dropped()
+        self.offering.refresh_from_db()
+        self.assertEqual(self.offering.status, "CANCELLED")
+
+    def test_cancelled_student_sees_notice_once(self):
+        cancel_offering(self.offering)
+        notice = "CS101 (Spring 2027) was cancelled. You have been removed from it."
+        self.assertEqual(pop_promotion_notices(self.alice), [notice])
+        self.assertEqual(pop_promotion_notices(self.alice), [])
+
+    def test_cancel_twice_is_idempotent(self):
+        cancel_offering(self.offering)
+        self.assertEqual(cancel_offering(self.offering), 0)
+        self.assertEqual(len(pop_promotion_notices(self.bob)), 1)
+
+    def test_reopen_after_cancel_keeps_students_dropped(self):
+        cancel_offering(self.offering)
+        self.admin_save("OPEN")
+        self.assert_all_dropped()
+
+    def test_admin_save_cancelled_status_cancels(self):
+        self.admin_save("CANCELLED")
+        self.assert_all_dropped()
+
+    def test_admin_cancel_action(self):
+        messages = []
+        self.offering_admin.message_user = lambda request, message, *args, **kwargs: messages.append(message)
+
+        self.offering_admin.cancel_selected_offerings(self.request, CourseOffering.objects.all())
+
+        self.assert_all_dropped()
+        self.assertEqual(messages, ["Cancelled 1 offering(s); dropped 2 student(s)."])

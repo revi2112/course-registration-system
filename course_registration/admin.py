@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 
 from .models import *
-from .services.enrollment_service import sync_offerings
+from .services.enrollment_service import cancel_offering, sync_offerings
 
 #course and course pre req, so make a class for child class and add fk of parent 
 #
@@ -121,10 +121,21 @@ class CompletedCourseAdmin(admin.ModelAdmin):
 
 @admin.register(CourseOffering)
 class CourseOfferingAdmin(admin.ModelAdmin):
+    actions = ["cancel_selected_offerings"]
+
     def save_related(self, request, form, formsets, change):
         # After inline meetings are saved, so promotions are checked against the new schedule.
         super().save_related(request, form, formsets, change)
-        sync_offerings([form.instance.pk])
+        if form.instance.status == "CANCELLED":
+            cancel_offering(form.instance)
+        else:
+            sync_offerings([form.instance.pk])
+
+    @admin.action(description="Cancel selected offerings and drop their students")
+    def cancel_selected_offerings(self, request, queryset):
+        offerings = list(queryset)
+        dropped = sum(cancel_offering(offering) for offering in offerings)
+        self.message_user(request, f"Cancelled {len(offerings)} offering(s); dropped {dropped} student(s).")
 
     # Maintained by the enrollment service; editing it by hand desyncs seats from real enrollments.
     readonly_fields = ("enrolled_count",)

@@ -10,7 +10,7 @@ A full-stack web application built with **Django 6** that manages course registr
 
 ### Role-Based Access
 - **Students** — Browse course offerings by semester, enroll/drop courses, join waitlists for full sections, view their weekly timetable and transcript (GPA and credits earned)
-- **Instructors** — Dashboard showing current semester's assigned course offerings and meeting schedules
+- **Instructors** — Dashboard of current and upcoming semesters' course offerings with meeting times, enrolled roster and waitlist count; download any roster as CSV
 - **Admins** — Full Django Admin interface with inline editing, autocomplete search, and cross-model filtering across all entities
 
 ### Enrollment Business Logic (Service Layer)
@@ -34,6 +34,10 @@ All checks run inside a single `@transaction.atomic` block with the offering row
 - When a section is full, a student can **join the waitlist** (prerequisite and schedule checks still apply).
 - When an enrolled student drops, the seat goes to the **first waitlisted student without a schedule conflict**; students who now have a conflict keep their place.
 - Students see their waitlist position and can leave the waitlist at any time during registration.
+
+### Course Cancellation
+- Setting an offering to **Cancelled** in the admin (or using the "Cancel selected offerings" action) drops every enrolled and waitlisted student and frees all seats.
+- Each affected student sees a one-time notice the next time they open the portal.
 
 ### Smart Data Modeling
 - Self-referential `CoursePrerequisite` join table with a `CheckConstraint` preventing a course from being its own prerequisite and a `UniqueConstraint` preventing duplicate prerequisite entries

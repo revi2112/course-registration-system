@@ -197,6 +197,8 @@ class Enrollment(models.Model):
     waitlisted_at = models.DateTimeField(null=True, blank=True)
     # Set when promoted off the waitlist; cleared once the student has been told.
     promotion_unseen = models.BooleanField(default=False)
+    # Set when the course was cancelled; cleared once the student has been told.
+    cancellation_unseen = models.BooleanField(default=False)
     
     class Meta:
         constraints = [
