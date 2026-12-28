@@ -17,7 +17,7 @@ class StudentProfile(models.Model):
         ("FR", "Freshman"), 
         ("SO", "Sophomore"), 
         ("JR", "Junior"), 
-        ("SR", "Semior"), 
+        ("SR", "Senior"), 
         ("GR", "Graduate")
     ]
     
@@ -103,7 +103,7 @@ class CompletedCourse(models.Model):
     completed_on = models.DateField()   
     
     def __str__(self):
-        return f"{self.course.title}-{self.semester.name}"  
+        return f"{self.course.title}-{self.semester.name if self.semester else 'N/A'}"  
     
     
 class CourseOffering(models.Model):
