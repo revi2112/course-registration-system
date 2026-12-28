@@ -114,9 +114,12 @@ Settings are read from environment variables (see `.env.example`):
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `DJANGO_DEBUG` | `1` | `1` for development, `0` for production |
+| `DJANGO_DEBUG` | `1` via `manage.py`, `0` via `wsgi`/`asgi` | `1` for development, `0` for production |
 | `DJANGO_SECRET_KEY` | dev key (only when `DEBUG=1`) | Required in production — startup fails without it |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated host names |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | *(empty)* | Comma-separated origins such as `https://courses.example.edu`; needed when served over HTTPS |
+
+In production, run `python manage.py collectstatic` (files go to `staticfiles/`) so the admin keeps its styling.
 
 ### Running Tests
 

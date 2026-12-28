@@ -118,6 +118,8 @@ class CompletedCourseAdmin(admin.ModelAdmin):
 
 @admin.register(CourseOffering)
 class CourseOfferingAdmin(admin.ModelAdmin):
+    # Maintained by the enrollment service; editing it by hand desyncs seats from real enrollments.
+    readonly_fields = ("enrolled_count",)
     list_display = (
         "course",
         "semester",

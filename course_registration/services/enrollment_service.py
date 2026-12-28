@@ -47,11 +47,11 @@ def check_registration_open(semester, today=None):
         raise RegistrationClosedError("Registration is not open for this semester.")
 
 
-def check_already_enrolled(student, course_offering):
+def check_already_enrolled(student, course_offering, blocking_statuses=("ENROLLED", "WAITLISTED")):
     existing = Enrollment.objects.filter(
         student=student,
         course_offering=course_offering,
-        status__in=["ENROLLED", "WAITLISTED"],
+        status__in=blocking_statuses,
     ).exists()
     if existing:
         raise AlreadyEnrolledError("Student is already enrolled or waitlisted for this course offering.")
@@ -116,6 +116,15 @@ def check_schedule_conflict(student, course_offering):
                     raise ScheduleConflictError(f"Schedule conflict with {existing_offering.course.course_code}")
 
 
+def _take_seat(course_offering):
+    """Increment enrolled_count only if a seat is still free; the guard lives in the UPDATE itself."""
+    updated = CourseOffering.objects.filter(
+        pk=course_offering.pk, enrolled_count__lt=F("max_capacity")
+    ).update(enrolled_count=F("enrolled_count") + 1)
+    if not updated:
+        raise CapacityFullError("This course offering is already full.")
+
+
 def _lock_offering(course_offering):
     """Re-read the offering under a row lock so checks use current DB values."""
     return (
@@ -139,16 +148,15 @@ def _activate_enrollment(student, course_offering, status, **extra_fields):
 def enroll_student(student, course_offering):
     check_registration_open(course_offering.semester)
     course_offering = _lock_offering(course_offering)
-    check_already_enrolled(student, course_offering)
+    # A waitlisted student may take a free seat directly (e.g. after being skipped for a conflict).
+    check_already_enrolled(student, course_offering, blocking_statuses=("ENROLLED",))
     check_offering_open(course_offering)
     check_capacity(course_offering)
     check_prerequisites(student, course_offering)
     check_schedule_conflict(student, course_offering)
 
-    enrollment = _activate_enrollment(student, course_offering, "ENROLLED")
-    # F() increments in the database, safe against concurrent updates.
-    CourseOffering.objects.filter(pk=course_offering.pk).update(enrolled_count=F("enrolled_count") + 1)
-    return enrollment
+    _take_seat(course_offering)
+    return _activate_enrollment(student, course_offering, "ENROLLED", waitlisted_at=None)
 
 
 def _waitlist(course_offering):
@@ -183,18 +191,18 @@ def promote_from_waitlist(course_offering):
 
     Students whose schedule now conflicts are skipped and keep their place.
     """
-    course_offering.refresh_from_db(fields=["enrolled_count"])
-    if course_offering.enrolled_count >= course_offering.max_capacity:
+    course_offering.refresh_from_db(fields=["enrolled_count", "status"])
+    if course_offering.status != "OPEN" or course_offering.enrolled_count >= course_offering.max_capacity:
         return None
     for candidate in _waitlist(course_offering).select_related("student"):
         try:
             check_schedule_conflict(candidate.student, course_offering)
         except ScheduleConflictError:
             continue
+        _take_seat(course_offering)
         candidate.status = "ENROLLED"
         candidate.waitlisted_at = None
         candidate.save(update_fields=["status", "waitlisted_at"])
-        CourseOffering.objects.filter(pk=course_offering.pk).update(enrolled_count=F("enrolled_count") + 1)
         return candidate
     return None
 

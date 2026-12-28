@@ -20,3 +20,5 @@ db.sqlite3
 
 # logs
 *.log
+# collected static files
+staticfiles/

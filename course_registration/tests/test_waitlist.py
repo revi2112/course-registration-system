@@ -124,3 +124,47 @@ class WaitlistTest(TestCase):
         self.assertEqual(response.status_code, 302)
         messages = [str(m) for m in get_messages(response.wsgi_request)]
         self.assertIn("Added to waitlist (position 1).", messages)
+
+
+class ReviewFixesTest(TestCase):
+    def setUp(self):
+        self.semester = make_semester()
+        self.offering = make_offering(make_course("CS101"), self.semester, capacity=1)
+        self.a = make_student("alice")
+        self.b = make_student("bob")
+        enroll_student(self.a, self.offering)
+
+    def test_waitlisted_student_can_enroll_when_seat_open(self):
+        join_waitlist(self.b, self.offering)
+        clash = make_offering(make_course("CS102"), self.semester)
+        enroll_student(self.b, clash)
+        drop_enrollment(self.a, self.offering)  # B skipped: conflict, seat stays open
+        drop_enrollment(self.b, clash)
+
+        enrollment = enroll_student(self.b, self.offering)
+
+        self.assertEqual(enrollment.status, "ENROLLED")
+        self.assertIsNone(enrollment.waitlisted_at)
+        self.offering.refresh_from_db()
+        self.assertEqual(self.offering.enrolled_count, 1)
+
+    def test_registration_page_offers_enroll_to_waitlisted_when_seat_open(self):
+        join_waitlist(self.b, self.offering)
+        self.offering.max_capacity = 2
+        self.offering.save()
+        self.client.force_login(self.b.user)
+
+        response = self.client.get(reverse("student_registration", args=[self.semester.id]))
+
+        self.assertContains(response, reverse("enroll_in_course", args=[self.offering.id]))
+
+    def test_no_promotion_into_closed_offering(self):
+        join_waitlist(self.b, self.offering)
+        self.offering.status = "CANCELLED"
+        self.offering.save()
+
+        drop_enrollment(self.a, self.offering)
+
+        self.assertEqual(Enrollment.objects.get(student=self.b).status, "WAITLISTED")
+        self.offering.refresh_from_db()
+        self.assertEqual(self.offering.enrolled_count, 0)

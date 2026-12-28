@@ -55,6 +55,12 @@
                                     <span class="badge bg-success">Enrolled</span>
                                 {% elif row.state == "waitlisted" %}
                                     <span class="badge bg-warning text-dark">Waitlisted #{{ row.position }}</span>
+                                    {% if row.seats_left and offering.status == "OPEN" %}
+                                    <form method="post" action="{% url 'enroll_in_course' offering.id %}" class="mt-1">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-primary" {% if row.missing_prereqs %}disabled{% endif %}>Enroll now</button>
+                                    </form>
+                                    {% endif %}
                                 {% elif row.state == "closed" %}
                                     <span class="badge bg-secondary">Closed</span>
                                 {% elif row.state == "full" %}
