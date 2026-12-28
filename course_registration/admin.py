@@ -1,5 +1,15 @@
 from django.contrib import admin
+from django.utils import timezone
+
 from .models import *
+from .services.enrollment_service import fill_open_seats, recount_enrolled
+
+
+def sync_offerings(offering_ids):
+    """Recount seats and refill from the waitlist for each offering touched by an admin edit."""
+    for offering in CourseOffering.objects.filter(pk__in=set(offering_ids)):
+        recount_enrolled(offering)
+        fill_open_seats(offering)
 
 #course and course pre req, so make a class for child class and add fk of parent 
 #
@@ -118,6 +128,10 @@ class CompletedCourseAdmin(admin.ModelAdmin):
 
 @admin.register(CourseOffering)
 class CourseOfferingAdmin(admin.ModelAdmin):
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        sync_offerings([obj.pk])
+
     # Maintained by the enrollment service; editing it by hand desyncs seats from real enrollments.
     readonly_fields = ("enrolled_count",)
     list_display = (
@@ -146,6 +160,25 @@ class CourseOfferingAdmin(admin.ModelAdmin):
 
 @admin.register(Enrollment)
 class EnrollmentAdmin(admin.ModelAdmin):
+    def save_model(self, request, obj, form, change):
+        previous_offering_ids = list(
+            Enrollment.objects.filter(pk=obj.pk).values_list("course_offering_id", flat=True)
+        )
+        if obj.status == "WAITLISTED" and obj.waitlisted_at is None:
+            obj.waitlisted_at = timezone.now()
+        super().save_model(request, obj, form, change)
+        sync_offerings([obj.course_offering_id, *previous_offering_ids])
+
+    def delete_model(self, request, obj):
+        offering_id = obj.course_offering_id
+        super().delete_model(request, obj)
+        sync_offerings([offering_id])
+
+    def delete_queryset(self, request, queryset):
+        offering_ids = list(queryset.values_list("course_offering_id", flat=True))
+        super().delete_queryset(request, queryset)
+        sync_offerings(offering_ids)
+
     list_display = ("student", "course_offering", "status", "enrolled_at")
     search_fields = (
         "student__student_id",

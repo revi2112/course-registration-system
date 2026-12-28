@@ -228,5 +228,24 @@ def drop_enrollment(student, course_offering):
         CourseOffering.objects.filter(pk=course_offering.pk, enrolled_count__gt=0).update(
             enrolled_count=F("enrolled_count") - 1
         )
-        promote_from_waitlist(course_offering)
+        fill_open_seats(course_offering)
     return enrollment
+
+
+@transaction.atomic
+def recount_enrolled(course_offering):
+    """Reset enrolled_count from the ENROLLED rows (repairs drift after manual edits)."""
+    course_offering = _lock_offering(course_offering)
+    count = Enrollment.objects.filter(course_offering=course_offering, status="ENROLLED").count()
+    CourseOffering.objects.filter(pk=course_offering.pk).update(enrolled_count=count)
+    return count
+
+
+@transaction.atomic
+def fill_open_seats(course_offering):
+    """Promote waitlisted students until the offering is full or nobody eligible is left."""
+    course_offering = _lock_offering(course_offering)
+    promoted = []
+    while (enrollment := promote_from_waitlist(course_offering)) is not None:
+        promoted.append(enrollment)
+    return promoted
