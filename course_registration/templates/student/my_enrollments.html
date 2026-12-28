@@ -21,6 +21,7 @@
                         <th>Semester</th>
                         <th>Instructor</th>
                         <th>Meetings</th>
+                        <th>Status</th>
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -40,16 +41,23 @@
                             {% endfor %}
                         </td>
                         <td>
+                            {% if enrollment.position %}
+                                <span class="badge bg-warning text-dark">Waitlisted #{{ enrollment.position }}</span>
+                            {% else %}
+                                <span class="badge bg-success">Enrolled</span>
+                            {% endif %}
+                        </td>
+                        <td>
                             <form method="post" action="{% url 'drop_course' offering.id %}">
                                 {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-outline-danger">Drop</button>
+                                <button type="submit" class="btn btn-sm btn-outline-danger">{% if enrollment.position %}Leave waitlist{% else %}Drop{% endif %}</button>
                             </form>
                         </td>
                     </tr>
                     {% endwith %}
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center text-muted">You are not enrolled in any courses.</td>
+                        <td colspan="7" class="text-center text-muted">You are not enrolled in any courses.</td>
                     </tr>
                     {% endfor %}
                 </tbody>

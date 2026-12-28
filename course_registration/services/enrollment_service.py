@@ -151,20 +151,74 @@ def enroll_student(student, course_offering):
     return enrollment
 
 
+def _waitlist(course_offering):
+    return Enrollment.objects.filter(course_offering=course_offering, status="WAITLISTED").order_by(
+        "waitlisted_at", "id"
+    )
+
+
+def waitlist_position(enrollment):
+    """1-based place in the offering's waitlist, or None if the enrollment is not waitlisted."""
+    if enrollment.status != "WAITLISTED":
+        return None
+    ids = list(_waitlist(enrollment.course_offering_id).values_list("id", flat=True))
+    return ids.index(enrollment.id) + 1
+
+
+@transaction.atomic
+def join_waitlist(student, course_offering):
+    check_registration_open(course_offering.semester)
+    course_offering = _lock_offering(course_offering)
+    check_already_enrolled(student, course_offering)
+    check_offering_open(course_offering)
+    if course_offering.enrolled_count < course_offering.max_capacity:
+        raise EnrollmentError("Seats are available; enroll directly.")
+    check_prerequisites(student, course_offering)
+    check_schedule_conflict(student, course_offering)
+    return _activate_enrollment(student, course_offering, "WAITLISTED", waitlisted_at=timezone.now())
+
+
+def promote_from_waitlist(course_offering):
+    """Fill one free seat from the waitlist; call inside a transaction holding the offering lock.
+
+    Students whose schedule now conflicts are skipped and keep their place.
+    """
+    course_offering.refresh_from_db(fields=["enrolled_count"])
+    if course_offering.enrolled_count >= course_offering.max_capacity:
+        return None
+    for candidate in _waitlist(course_offering).select_related("student"):
+        try:
+            check_schedule_conflict(candidate.student, course_offering)
+        except ScheduleConflictError:
+            continue
+        candidate.status = "ENROLLED"
+        candidate.waitlisted_at = None
+        candidate.save(update_fields=["status", "waitlisted_at"])
+        CourseOffering.objects.filter(pk=course_offering.pk).update(enrolled_count=F("enrolled_count") + 1)
+        return candidate
+    return None
+
+
 @transaction.atomic
 def drop_enrollment(student, course_offering):
+    """Drop an enrollment or leave the waitlist. A freed seat goes to the next eligible waitlisted student."""
     check_registration_open(course_offering.semester)
+    course_offering = _lock_offering(course_offering)
     enrollment = Enrollment.objects.filter(
         student=student,
         course_offering=course_offering,
-        status="ENROLLED",
+        status__in=["ENROLLED", "WAITLISTED"],
     ).first()
     if not enrollment:
         raise EnrollmentError("Active enrollment not found.")
 
+    was_enrolled = enrollment.status == "ENROLLED"
     enrollment.status = "DROPPED"
-    enrollment.save(update_fields=["status"])
-    CourseOffering.objects.filter(pk=course_offering.pk, enrolled_count__gt=0).update(
-        enrolled_count=F("enrolled_count") - 1
-    )
+    enrollment.waitlisted_at = None
+    enrollment.save(update_fields=["status", "waitlisted_at"])
+    if was_enrolled:
+        CourseOffering.objects.filter(pk=course_offering.pk, enrolled_count__gt=0).update(
+            enrolled_count=F("enrolled_count") - 1
+        )
+        promote_from_waitlist(course_offering)
     return enrollment

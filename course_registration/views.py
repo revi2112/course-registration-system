@@ -7,7 +7,13 @@ from django.views.decorators.http import require_POST
 from course_registration.decorators import instructor_required, student_required
 
 from course_registration.models import *
-from course_registration.services.enrollment_service import EnrollmentError, drop_enrollment, enroll_student
+from course_registration.services.enrollment_service import (
+    EnrollmentError,
+    drop_enrollment,
+    enroll_student,
+    join_waitlist,
+    waitlist_position,
+)
 
 # Create your views here.
 
@@ -67,6 +73,12 @@ def student_registration(request, semester_id):
     active_offering_ids = set(
         active_enrollments.values_list("course_offering_id", flat=True)
     )
+    waitlist_positions = {
+        e.course_offering_id: waitlist_position(e)
+        for e in Enrollment.objects.filter(student=student, course_offering__semester=semester, status="WAITLISTED")
+    }
+    for offering in course_offerings:
+        offering.waitlist_position = waitlist_positions.get(offering.id)
     
     context = {
         "student": student, 
@@ -96,11 +108,28 @@ def enroll_in_course(request, offering_id):
 
 
 @student_required
+@require_POST
+def join_waitlist_for_course(request, offering_id):
+    student = request.user.studentprofile
+    course_offering = get_object_or_404(
+        CourseOffering.objects.select_related("semester", "course"),
+        id=offering_id,
+    )
+    try:
+        enrollment = join_waitlist(student, course_offering)
+        messages.success(request, f"Added to waitlist (position {waitlist_position(enrollment)}).")
+    except EnrollmentError as e:
+        messages.error(request, str(e))
+
+    return redirect("student_registration", semester_id=course_offering.semester.id)
+
+
+@student_required
 def my_enrollments(request):
     student = request.user.studentprofile
 
     enrollments = (
-        Enrollment.objects.filter(student=student, status="ENROLLED")
+        Enrollment.objects.filter(student=student, status__in=["ENROLLED", "WAITLISTED"])
         .select_related(
             "course_offering",
             "course_offering__course",
@@ -114,6 +143,9 @@ def my_enrollments(request):
             "course_offering__course__course_code",
         )
     )
+
+    for enrollment in enrollments:
+        enrollment.position = waitlist_position(enrollment)
 
     return render(
         request,

@@ -140,6 +140,8 @@ class Enrollment(models.Model):
 
     status = models.CharField(max_length=15, choices=STATUS_CHOICES)
     enrolled_at = models.DateTimeField(auto_now_add=True)
+    # Queue order for WAITLISTED rows; None for any other status.
+    waitlisted_at = models.DateTimeField(null=True, blank=True)
     
     class Meta:
         constraints = [

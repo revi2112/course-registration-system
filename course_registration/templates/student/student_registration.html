@@ -51,8 +51,15 @@
                             <td>
                                 {% if offering.id in active_offering_ids %}
                                     <span class="badge bg-success">Enrolled</span>
+                                {% elif offering.waitlist_position %}
+                                    <span class="badge bg-warning text-dark">Waitlisted #{{ offering.waitlist_position }}</span>
+                                {% elif offering.status != "OPEN" %}
+                                    <span class="badge bg-secondary">Closed</span>
                                 {% elif offering.enrolled_count >= offering.max_capacity %}
-                                    <span class="badge bg-secondary">Full</span>
+                                    <form method="post" action="{% url 'join_waitlist' offering.id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-outline-warning">Join waitlist</button>
+                                    </form>
                                 {% else %}
                                     <form method="post" action="{% url 'enroll_in_course' offering.id %}">
                                         {% csrf_token %}
