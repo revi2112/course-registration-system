@@ -35,14 +35,23 @@ def home(request):
     
     return render(request, 'base/home.html')
 
+def _parse_int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 @student_required
 def student_dashboard(request):
     semesters = Semester.objects.all().order_by("-start_date")
     student = request.user.studentprofile
 
     if request.method == "POST":
-        semester_id = request.POST.get("semester_id")
-        semester = get_object_or_404(Semester, id=semester_id)
+        semester = Semester.objects.filter(pk=_parse_int(request.POST.get("semester_id"))).first()
+        if semester is None:
+            messages.error(request, "Please choose a valid semester.")
+            return redirect("student_dashboard")
         try:
             check_registration_open(semester)
         except EnrollmentError as e:

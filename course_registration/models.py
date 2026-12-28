@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 # Create your models here.
@@ -83,6 +84,22 @@ class Semester(models.Model):
     registration_open_date = models.DateField()
     registration_close_date = models.DateField()
 
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_date__gt=models.F("start_date")),
+                name="semester_ends_after_start",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(registration_open_date__lte=models.F("registration_close_date")),
+                name="registration_window_ordered",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(registration_close_date__lte=models.F("end_date")),
+                name="registration_closes_before_term_ends",
+            ),
+        ]
+
     def __str__(self):
         return self.name
     
@@ -90,7 +107,7 @@ class Semester(models.Model):
 class Classroom(models.Model):
     building_name = models.CharField(max_length=100)
     room_number = models.CharField(max_length=20)
-    capacity = models.IntegerField()
+    capacity = models.PositiveIntegerField()
 
     def __str__(self):
         return f"{self.building_name}-{self.room_number}"  
@@ -116,13 +133,24 @@ class CourseOffering(models.Model):
     
     course = models.ForeignKey(Course, on_delete=models.CASCADE)
     semester = models.ForeignKey(Semester, on_delete=models.CASCADE)
-    instructor = models.ForeignKey(InstructorProfile, on_delete=models.SET_NULL, null=True)
-    classroom = models.ForeignKey(Classroom, on_delete=models.SET_NULL, null=True)
+    instructor = models.ForeignKey(InstructorProfile, on_delete=models.SET_NULL, null=True, blank=True)
+    classroom = models.ForeignKey(Classroom, on_delete=models.SET_NULL, null=True, blank=True)
     
-    max_capacity = models.IntegerField()
+    max_capacity = models.PositiveIntegerField()
     enrolled_count = models.IntegerField(default=0)
     
     status = models.CharField(max_length = 10, choices= STATUS_CHOICES, default = "OPEN" )
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(enrolled_count__gte=0), name="enrolled_count_not_negative"),
+        ]
+
+    def clean(self):
+        if self.classroom_id and self.max_capacity is not None and self.max_capacity > self.classroom.capacity:
+            raise ValidationError(
+                {"max_capacity": f"Exceeds classroom capacity ({self.classroom.capacity})."}
+            )
     
     def __str__(self):
         return f"{self.course.course_code} - {self.semester.name}"
@@ -170,6 +198,14 @@ class CourseMeeting(models.Model):
     day_of_week = models.CharField(max_length = 3, choices = DAY_CHOICES)
     start_time = models.TimeField()
     end_time = models.TimeField()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end_time__gt=models.F("start_time")),
+                name="meeting_ends_after_start",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.course_offering} - {self.day_of_week}"
