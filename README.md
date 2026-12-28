@@ -7,7 +7,7 @@ A full-stack web application built with **Django 6** that manages course registr
 ## Features
 
 ### Role-Based Access
-- **Students** — Browse course offerings by semester, enroll/drop courses, view active enrollments
+- **Students** — Browse course offerings by semester, enroll/drop courses, join waitlists for full sections, view active enrollments
 - **Instructors** — Dashboard showing current semester's assigned course offerings and meeting schedules
 - **Admins** — Full Django Admin interface with inline editing, autocomplete search, and cross-model filtering across all entities
 
@@ -22,7 +22,14 @@ Every enrollment request is validated against five independent checks before any
 | Prerequisites | Verifies all required courses appear in student's completed course history |
 | Schedule Conflict | Detects day/time overlaps against all active enrollments in the same semester |
 
-All checks run inside a single `@transaction.atomic` block — either everything succeeds or nothing is written.
+Enrollment and drop requests are also rejected outside the semester's registration window, and failing grades (`F`, `W`, `I`, `NP`) do not satisfy prerequisites.
+
+All checks run inside a single `@transaction.atomic` block with the offering row locked (`select_for_update`) — either everything succeeds or nothing is written, and two students can never take the same last seat.
+
+### Waitlist
+- When a section is full, a student can **join the waitlist** (prerequisite and schedule checks still apply).
+- When an enrolled student drops, the seat goes to the **first waitlisted student without a schedule conflict**; students who now have a conflict keep their place.
+- Students see their waitlist position and can leave the waitlist at any time during registration.
 
 ### Smart Data Modeling
 - Self-referential `CoursePrerequisite` join table with a `CheckConstraint` preventing a course from being its own prerequisite and a `UniqueConstraint` preventing duplicate prerequisite entries
@@ -74,7 +81,7 @@ course-registration-system/
 ## Getting Started
 
 ### Prerequisites
-- Python 3.10+
+- Python 3.12+ (required by Django 6)
 - pip
 
 ### Setup
@@ -85,27 +92,41 @@ git clone https://github.com/revi2112/course-registration-system.git
 cd course-registration-system
 
 # Create and activate virtual environment
-python -m venv venv
+python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 
 # Install dependencies
-pip install django
+pip install -r requirements.txt
 
-# Apply migrations
+# Apply migrations and load demo data
 python manage.py migrate
-
-# Create a superuser (admin access)
-python manage.py createsuperuser
+python manage.py seed_demo
 
 # Run the development server
 python manage.py runserver
 ```
 
-Then open [http://localhost:8000](http://localhost:8000) in your browser.
+Then open [http://localhost:8000](http://localhost:8000) and log in as `student1`, `student2`, `prof1`, or `admin` (password `demo12345`).
 
-### Creating Test Data
+### Configuration
 
-Use the Django Admin at [http://localhost:8000/admin](http://localhost:8000/admin) to:
+Settings are read from environment variables (see `.env.example`):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `DJANGO_DEBUG` | `1` | `1` for development, `0` for production |
+| `DJANGO_SECRET_KEY` | dev key (only when `DEBUG=1`) | Required in production — startup fails without it |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma-separated host names |
+
+### Running Tests
+
+```bash
+python manage.py test course_registration
+```
+
+### Creating Your Own Data
+
+Beyond `seed_demo`, use the Django Admin at [http://localhost:8000/admin](http://localhost:8000/admin) to:
 1. Create a **Department**
 2. Create **Courses** and link prerequisites
 3. Create a **Semester** with registration open/close dates
