@@ -5,7 +5,7 @@ Every rejection raises an EnrollmentError subclass whose message is shown to the
 """
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from course_registration.models import CompletedCourse, CourseOffering, CoursePrerequisite, Enrollment
@@ -38,6 +38,10 @@ class OfferingClosedError(EnrollmentError):
 
 
 class RegistrationClosedError(EnrollmentError):
+    pass
+
+
+class CreditLimitError(EnrollmentError):
     pass
 
 
@@ -94,6 +98,26 @@ def check_prerequisites(student, course_offering):
     missing = missing_prerequisites(student, course_offering.course)
     if missing:
         raise PrerequisiteNotMetError(f"Missing prerequisite(s): {', '.join(missing)}")
+
+
+def enrolled_credits(student, semester):
+    """Total credits of the student's ENROLLED courses in the semester."""
+    return (
+        Enrollment.objects.filter(student=student, status="ENROLLED", course_offering__semester=semester)
+        .aggregate(total=Sum("course_offering__course__credits"))["total"]
+        or 0
+    )
+
+
+def check_credit_limit(student, course_offering):
+    semester = course_offering.semester
+    current = enrolled_credits(student, semester)
+    credits = course_offering.course.credits
+    if current + credits > semester.max_credits:
+        raise CreditLimitError(
+            f"Enrolling would exceed the {semester.max_credits}-credit limit for {semester.name} "
+            f"({current} + {credits} credits)."
+        )
 
 
 def meetings_overlap(meeting1, meeting2):
@@ -161,6 +185,7 @@ def enroll_student(student, course_offering):
     check_offering_open(course_offering)
     check_capacity(course_offering)
     check_prerequisites(student, course_offering)
+    check_credit_limit(student, course_offering)
     check_schedule_conflict(student, course_offering)
 
     _take_seat(course_offering)
@@ -190,6 +215,7 @@ def join_waitlist(student, course_offering):
     if course_offering.enrolled_count < course_offering.max_capacity:
         raise EnrollmentError("Seats are available; enroll directly.")
     check_prerequisites(student, course_offering)
+    check_credit_limit(student, course_offering)
     check_schedule_conflict(student, course_offering)
     return _activate_enrollment(student, course_offering, "WAITLISTED", waitlisted_at=timezone.now())
 
@@ -197,7 +223,7 @@ def join_waitlist(student, course_offering):
 def promote_from_waitlist(course_offering):
     """Fill one free seat from the waitlist; call inside a transaction holding the offering lock.
 
-    Students whose schedule now conflicts are skipped and keep their place.
+    Students whose schedule now conflicts, or who would go over the credit limit, are skipped and keep their place.
     """
     course_offering.refresh_from_db(fields=["enrolled_count", "status"])
     if course_offering.status != "OPEN" or course_offering.enrolled_count >= course_offering.max_capacity:
@@ -205,7 +231,8 @@ def promote_from_waitlist(course_offering):
     for candidate in _waitlist(course_offering).select_related("student"):
         try:
             check_schedule_conflict(candidate.student, course_offering)
-        except ScheduleConflictError:
+            check_credit_limit(candidate.student, course_offering)
+        except (ScheduleConflictError, CreditLimitError):
             continue
         _take_seat(course_offering)
         candidate.status = "ENROLLED"

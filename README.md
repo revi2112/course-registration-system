@@ -7,7 +7,7 @@ A full-stack web application built with **Django 6** that manages course registr
 ## Features
 
 ### Role-Based Access
-- **Students** — Browse course offerings by semester, enroll/drop courses, join waitlists for full sections, view active enrollments
+- **Students** — Browse course offerings by semester, enroll/drop courses, join waitlists for full sections, view their weekly timetable and transcript (GPA and credits earned)
 - **Instructors** — Dashboard showing current semester's assigned course offerings and meeting schedules
 - **Admins** — Full Django Admin interface with inline editing, autocomplete search, and cross-model filtering across all entities
 
@@ -21,6 +21,8 @@ Every enrollment request is validated against five independent checks before any
 | Capacity | Rejects enrollment when `enrolled_count >= max_capacity` |
 | Prerequisites | Verifies all required courses appear in student's completed course history |
 | Schedule Conflict | Detects day/time overlaps against all active enrollments in the same semester |
+
+Each semester also has a credit limit (`max_credits`, default 18) that applies to enrolling, joining a waitlist, and promotion from a waitlist.
 
 Enrollment and drop requests are also rejected outside the semester's registration window, and failing grades (`F`, `W`, `I`, `NP`) do not satisfy prerequisites.
 

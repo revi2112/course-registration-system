@@ -102,6 +102,7 @@ class Semester(models.Model):
     end_date = models.DateField()
     registration_open_date = models.DateField()
     registration_close_date = models.DateField()
+    max_credits = models.PositiveIntegerField(default=18, help_text="Most credits a student may enroll in this semester.")
 
     class Meta:
         constraints = [

@@ -12,6 +12,7 @@ from course_registration.services.enrollment_service import (
     EnrollmentError,
     check_registration_open,
     drop_enrollment,
+    enrolled_credits,
     enroll_student,
     join_waitlist,
     missing_prerequisites,
@@ -112,6 +113,8 @@ def student_registration(request, semester_id):
     context = {
         "student": student,
         "semester": semester,
+        "enrolled_credits": enrolled_credits(student, semester),
+        "max_credits": semester.max_credits,
         "rows": rows,
         "active_enrollments": active_enrollments,
     }
