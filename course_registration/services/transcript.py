@@ -4,6 +4,7 @@ from course_registration.models import CompletedCourse
 from course_registration.services.enrollment_service import FAILING_GRADES
 
 GRADE_POINTS = {
+    "A+": Decimal("4.0"),
     "A": Decimal("4.0"),
     "A-": Decimal("3.7"),
     "B+": Decimal("3.3"),
@@ -14,21 +15,29 @@ GRADE_POINTS = {
     "C-": Decimal("1.7"),
     "D+": Decimal("1.3"),
     "D": Decimal("1.0"),
+    "D-": Decimal("0.7"),
     "F": Decimal("0.0"),
 }
 
 
 def transcript_summary(student):
-    """Completed courses, credits earned (non-failing grades) and credit-weighted GPA (None if no GPA grades)."""
+    """Completed courses, credits earned (non-failing grades) and credit-weighted GPA (None if no GPA grades).
+
+    When a course was taken more than once, only the latest attempt counts toward credits and GPA.
+    """
     records = list(
         CompletedCourse.objects.filter(student=student)
         .select_related("course", "semester")
-        .order_by("-completed_on", "course__course_code")
+        .order_by("-completed_on", "-id")
     )
     credits_earned = 0
     quality_points = Decimal("0")
     gpa_credits = 0
+    counted_courses = set()
     for record in records:
+        if record.course_id in counted_courses:
+            continue  # an earlier attempt of a retaken course
+        counted_courses.add(record.course_id)
         grade = record.grade.strip().upper()
         credits = record.course.credits
         if grade not in FAILING_GRADES:

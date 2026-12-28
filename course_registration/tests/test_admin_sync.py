@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
@@ -53,7 +55,9 @@ class AdminSeatSyncTest(TestCase):
             join_waitlist(student, self.offering)
 
         self.offering.max_capacity = 3
-        self.offering_admin.save_model(self.request, self.offering, form=None, change=True)
+        self.offering.save()
+        form = SimpleNamespace(instance=self.offering, save_m2m=lambda: None)
+        self.offering_admin.save_related(self.request, form, formsets=[], change=True)
 
         self.assertEqual(Enrollment.objects.filter(status="ENROLLED").count(), 3)
         self.assertEqual(self.count(), 3)

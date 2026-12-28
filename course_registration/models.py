@@ -133,10 +133,15 @@ class Classroom(models.Model):
         return f"{self.building_name}-{self.room_number}"  
     
 class CompletedCourse(models.Model):
-    student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE)
+    GRADE_CHOICES = [
+        (grade, grade)
+        for grade in ["A+", "A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "F", "P", "NP", "W", "I"]
+    ]
+
+    student = models.ForeignKey(StudentProfile, on_delete=models.PROTECT)
     course = models.ForeignKey(Course, on_delete=models.PROTECT)
     semester = models.ForeignKey(Semester, on_delete = models.SET_NULL, null = True, blank = True)
-    grade = models.CharField(max_length=5)
+    grade = models.CharField(max_length=5, choices=GRADE_CHOICES)
     completed_on = models.DateField()   
     
     def __str__(self):

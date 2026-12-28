@@ -270,11 +270,13 @@ def drop_enrollment(student, course_offering):
 
 
 def pop_promotion_notices(student):
-    """Messages for promotions the student hasn't been told about yet; marks them as seen."""
+    """Messages for promotions the student hasn't been told about yet; marks them as seen.
+
+    A promotion later undone (e.g. dropped by an admin) is cleared without a message.
+    """
     unseen = Enrollment.objects.filter(student=student, promotion_unseen=True)
-    codes = sorted(unseen.values_list("course_offering__course__course_code", flat=True))
-    if codes:
-        unseen.update(promotion_unseen=False)
+    codes = sorted(unseen.filter(status="ENROLLED").values_list("course_offering__course__course_code", flat=True))
+    unseen.update(promotion_unseen=False)
     return [f"Good news: you were moved off the waitlist into {code}." for code in codes]
 
 
@@ -295,3 +297,10 @@ def fill_open_seats(course_offering):
     while (enrollment := promote_from_waitlist(course_offering)) is not None:
         promoted.append(enrollment)
     return promoted
+
+
+def sync_offerings(offering_ids):
+    """Recount seats and refill from the waitlist for each offering touched outside the normal flow."""
+    for offering in CourseOffering.objects.filter(pk__in=set(offering_ids)):
+        recount_enrolled(offering)
+        fill_open_seats(offering)
