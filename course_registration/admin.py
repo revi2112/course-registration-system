@@ -175,6 +175,8 @@ class EnrollmentAdmin(admin.ModelAdmin):
             obj.waitlisted_at = None
         if obj.status != "ENROLLED":
             obj.promotion_unseen = False
+        if obj.status != "DROPPED":
+            obj.cancellation_unseen = False
         super().save_model(request, obj, form, change)
         sync_offerings([obj.course_offering_id, *previous_offering_ids])
 

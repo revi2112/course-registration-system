@@ -176,7 +176,7 @@ def _activate_enrollment(student, course_offering, status, **extra_fields):
     enrollment, _ = Enrollment.objects.update_or_create(
         student=student,
         course_offering=course_offering,
-        defaults={"status": status, "enrolled_at": timezone.now(), **extra_fields},
+        defaults={"status": status, "enrolled_at": timezone.now(), "cancellation_unseen": False, **extra_fields},
     )
     return enrollment
 
@@ -306,7 +306,7 @@ def pop_promotion_notices(student):
         claimed = Enrollment.objects.filter(pk=enrollment.pk, cancellation_unseen=True).update(
             cancellation_unseen=False
         )
-        if claimed:
+        if claimed and enrollment.status == "DROPPED":  # skip if they have since re-enrolled
             offering = enrollment.course_offering
             cancelled.append(f"{offering.course.course_code} ({offering.semester.name})")
     return [f"Good news: you were moved off the waitlist into {code}." for code in sorted(promoted)] + [

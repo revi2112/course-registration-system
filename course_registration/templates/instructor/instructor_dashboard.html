@@ -39,7 +39,10 @@
                     <tbody>
                         {% for offering in offerings %}
                         <tr>
-                            <td>{{ offering.course.course_code }}</td>
+                            <td>
+                                {{ offering.course.course_code }}
+                                {% if offering.status == "CANCELLED" %}<span class="badge bg-danger ms-1">Cancelled</span>{% endif %}
+                            </td>
                             <td>{{ offering.course.title }}</td>
                             <td>{{ offering.enrolled_count }}</td>
                             <td>{{ offering.max_capacity }}</td>
@@ -67,7 +70,9 @@
                                 {% empty %}
                                     <span class="text-muted">No students yet</span>
                                 {% endfor %}
+                                {% if offering.status != "CANCELLED" %}
                                 <a class="d-inline-block mt-1" href="{% url 'roster_csv' offering.id %}">Download roster (CSV)</a>
+                                {% endif %}
                             </td>
                         </tr>
                         {% endfor %}

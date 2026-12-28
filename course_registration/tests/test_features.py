@@ -177,3 +177,37 @@ class CancelOfferingTest(TestCase):
 
         self.assert_all_dropped()
         self.assertEqual(messages, ["Cancelled 1 offering(s); dropped 2 student(s)."])
+
+
+class CancellationReviewFixesTest(TestCase):
+    def setUp(self):
+        self.instructor = make_instructor()
+        self.offering = make_offering(make_course("CS101"), make_semester(), capacity=2, instructor=self.instructor)
+        self.alice = make_student("alice")
+        enroll_student(self.alice, self.offering)
+        cancel_offering(self.offering)
+        self.offering.refresh_from_db()
+
+    def reopen(self):
+        self.offering.status = "OPEN"
+        self.offering.save()
+
+    def test_reenrolled_student_gets_no_stale_cancel_notice(self):
+        self.reopen()
+        enroll_student(self.alice, self.offering)
+        self.assertEqual(pop_promotion_notices(self.alice), [])
+
+    def test_admin_reenrolled_student_gets_no_stale_cancel_notice(self):
+        self.reopen()
+        request = RequestFactory().post("/admin/")
+        request.user = get_user_model().objects.create_superuser("root", password="x")
+        enrollment = Enrollment.objects.get(student=self.alice)
+        enrollment.status = "ENROLLED"
+        admin.site._registry[Enrollment].save_model(request, enrollment, form=None, change=True)
+        self.assertEqual(pop_promotion_notices(self.alice), [])
+
+    def test_dashboard_marks_cancelled_offering(self):
+        self.client.force_login(self.instructor.user)
+        response = self.client.get(reverse("instructor_dashboard"))
+        self.assertContains(response, "Cancelled")
+        self.assertNotContains(response, reverse("roster_csv", args=[self.offering.id]))
