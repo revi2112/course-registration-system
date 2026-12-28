@@ -18,6 +18,7 @@ from course_registration.services.enrollment_service import (
     missing_prerequisites,
     passed_course_ids,
     waitlist_position,
+    waitlist_positions,
 )
 from course_registration.services.schedule import build_weekly_schedule
 from course_registration.services.transcript import transcript_summary
@@ -98,6 +99,7 @@ def student_registration(request, semester_id):
         )
     }
 
+    positions = waitlist_positions(list(my_enrollments.values()))
     rows = []
     for offering in course_offerings:
         mine = my_enrollments.get(offering.id)
@@ -106,7 +108,7 @@ def student_registration(request, semester_id):
             "seats_left": max(offering.max_capacity - offering.enrolled_count, 0),
             "missing_prereqs": missing_prerequisites(student, offering.course, passed_ids),
             "state": _offering_state(offering, mine.status if mine else None),
-            "position": waitlist_position(mine) if mine else None,
+            "position": positions.get(mine.id) if mine else None,
         })
 
     active_enrollments = [e for e in my_enrollments.values() if e.status == "ENROLLED"]
@@ -176,8 +178,10 @@ def my_enrollments(request):
     )
 
     today = timezone.localdate()
+    enrollments = list(enrollments)
+    positions = waitlist_positions(enrollments)
     for enrollment in enrollments:
-        enrollment.position = waitlist_position(enrollment)
+        enrollment.position = positions.get(enrollment.id)
         semester = enrollment.course_offering.semester
         enrollment.can_change = semester.registration_open_date <= today <= semester.registration_close_date
 

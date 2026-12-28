@@ -8,7 +8,7 @@ from django.db import transaction
 from django.db.models import F, Sum
 from django.utils import timezone
 
-from course_registration.models import CompletedCourse, CourseOffering, CoursePrerequisite, Enrollment
+from course_registration.models import CompletedCourse, CourseOffering, CoursePrerequisite, Enrollment, StudentProfile
 
 FAILING_GRADES = frozenset({"F", "W", "I", "NP"})
 
@@ -166,6 +166,11 @@ def _lock_offering(course_offering):
     )
 
 
+def _lock_student(student):
+    """Serialise one student's concurrent requests so per-student limits (credits, clashes) hold."""
+    StudentProfile.objects.select_for_update().filter(pk=student.pk).first()
+
+
 def _activate_enrollment(student, course_offering, status, **extra_fields):
     """Create the enrollment row, or reuse a previously dropped one (unique per student+offering)."""
     enrollment, _ = Enrollment.objects.update_or_create(
@@ -179,6 +184,7 @@ def _activate_enrollment(student, course_offering, status, **extra_fields):
 @transaction.atomic
 def enroll_student(student, course_offering):
     check_registration_open(course_offering.semester)
+    _lock_student(student)
     course_offering = _lock_offering(course_offering)
     # A waitlisted student may take a free seat directly (e.g. after being skipped for a conflict).
     check_already_enrolled(student, course_offering, blocking_statuses=("ENROLLED",))
@@ -198,6 +204,21 @@ def _waitlist(course_offering):
     )
 
 
+def waitlist_positions(enrollments):
+    """{enrollment id: 1-based waitlist place} for the WAITLISTED ones among `enrollments`, in one query."""
+    waitlisted = [e for e in enrollments if e.status == "WAITLISTED"]
+    if not waitlisted:
+        return {}
+    ranks, counters = {}, {}
+    queue = Enrollment.objects.filter(
+        course_offering_id__in={e.course_offering_id for e in waitlisted}, status="WAITLISTED"
+    ).order_by("course_offering_id", "waitlisted_at", "id")
+    for enrollment_id, offering_id in queue.values_list("id", "course_offering_id"):
+        counters[offering_id] = counters.get(offering_id, 0) + 1
+        ranks[enrollment_id] = counters[offering_id]
+    return {e.id: ranks[e.id] for e in waitlisted}
+
+
 def waitlist_position(enrollment):
     """1-based place in the offering's waitlist, or None if the enrollment is not waitlisted."""
     if enrollment.status != "WAITLISTED":
@@ -209,6 +230,7 @@ def waitlist_position(enrollment):
 @transaction.atomic
 def join_waitlist(student, course_offering):
     check_registration_open(course_offering.semester)
+    _lock_student(student)
     course_offering = _lock_offering(course_offering)
     check_already_enrolled(student, course_offering)
     check_offering_open(course_offering)
@@ -274,10 +296,19 @@ def pop_promotion_notices(student):
 
     A promotion later undone (e.g. dropped by an admin) is cleared without a message.
     """
-    unseen = Enrollment.objects.filter(student=student, promotion_unseen=True)
-    codes = sorted(unseen.filter(status="ENROLLED").values_list("course_offering__course__course_code", flat=True))
-    unseen.update(promotion_unseen=False)
-    return [f"Good news: you were moved off the waitlist into {code}." for code in codes]
+    codes = []
+    for enrollment in _unseen_promotions(student):
+        # Conditional update: if two requests read the same row, only one clears it and shows the notice.
+        claimed = Enrollment.objects.filter(pk=enrollment.pk, promotion_unseen=True).update(promotion_unseen=False)
+        if claimed and enrollment.status == "ENROLLED":
+            codes.append(enrollment.course_offering.course.course_code)
+    return [f"Good news: you were moved off the waitlist into {code}." for code in sorted(codes)]
+
+
+def _unseen_promotions(student):
+    return list(
+        Enrollment.objects.filter(student=student, promotion_unseen=True).select_related("course_offering__course")
+    )
 
 
 @transaction.atomic
