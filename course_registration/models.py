@@ -63,6 +63,12 @@ class CoursePrerequisite(models.Model):
         Course, on_delete = models.CASCADE, related_name = "required_for"
     ) #  where Linear Algebra is used as a prerequisite
     
+    def clean(self):
+        if self.course_id and self.prerequisite_course_id and creates_prerequisite_cycle(
+            self.course, self.prerequisite_course
+        ):
+            raise ValidationError({"prerequisite_course": "This would create a prerequisite cycle."})
+
     class Meta:
         constraints = [
             models.CheckConstraint(
@@ -75,6 +81,19 @@ class CoursePrerequisite(models.Model):
             ),
         ]
     
+
+
+def creates_prerequisite_cycle(course, prerequisite):
+    """True if `course` is already (transitively) a prerequisite of `prerequisite`."""
+    seen, frontier = set(), {prerequisite.pk}
+    while frontier:
+        if course.pk in frontier:
+            return True
+        seen |= frontier
+        frontier = set(
+            CoursePrerequisite.objects.filter(course_id__in=frontier).values_list("prerequisite_course_id", flat=True)
+        ) - seen
+    return False
 
 
 class Semester(models.Model):

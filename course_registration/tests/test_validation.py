@@ -65,3 +65,23 @@ class ModelConstraintTest(TestCase):
         with self.assertRaises(ValidationError) as ctx:
             offering.full_clean()
         self.assertIn("max_capacity", ctx.exception.message_dict)
+
+
+class PrerequisiteCycleTest(TestCase):
+    def setUp(self):
+        self.cs101 = make_course("CS101")
+        self.cs201 = make_course("CS201", prereqs=[self.cs101])
+
+    def test_direct_cycle_rejected(self):
+        link = CoursePrerequisite(course=self.cs101, prerequisite_course=self.cs201)
+        with self.assertRaises(ValidationError) as ctx:
+            link.full_clean()
+        self.assertEqual(ctx.exception.message_dict["prerequisite_course"], ["This would create a prerequisite cycle."])
+
+    def test_cycle_through_chain_rejected(self):
+        cs301 = make_course("CS301", prereqs=[self.cs201])
+        with self.assertRaises(ValidationError):
+            CoursePrerequisite(course=self.cs101, prerequisite_course=cs301).full_clean()
+
+    def test_unrelated_prereq_allowed(self):
+        CoursePrerequisite(course=self.cs201, prerequisite_course=make_course("MA101")).full_clean()
