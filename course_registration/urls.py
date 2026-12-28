@@ -15,5 +15,6 @@ urlpatterns = [
 
     
     path("instructor/dashboard/", instructor_dashboard, name="instructor_dashboard"),
+    path("instructor/offerings/<int:offering_id>/roster.csv", views.roster_csv, name="roster_csv"),
 
 ]

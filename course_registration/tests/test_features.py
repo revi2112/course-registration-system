@@ -70,3 +70,51 @@ class SemesterPickerTest(TestCase):
 
         self.assertContains(response, "No semesters are open for registration right now.")
         self.assertNotContains(response, 'name="semester_id"')
+
+
+class InstructorRosterTest(TestCase):
+    def setUp(self):
+        self.instructor = make_instructor()
+        self.client.force_login(self.instructor.user)
+        self.offering = make_offering(make_course("CS101"), make_semester(), capacity=1, instructor=self.instructor)
+
+    def roster(self, offering=None):
+        return self.client.get(reverse("roster_csv", args=[(offering or self.offering).id]))
+
+    def test_dashboard_shows_upcoming_semester(self):
+        upcoming = make_offering(make_course("CS201"), make_upcoming_semester(), instructor=self.instructor)
+
+        response = self.client.get(reverse("instructor_dashboard"))
+
+        semesters = [semester for semester, _ in response.context["semesters"]]
+        self.assertEqual(semesters, [self.offering.semester, upcoming.semester])
+        self.assertContains(response, "CS201")
+        self.assertContains(response, reverse("roster_csv", args=[upcoming.id]))
+
+    def test_roster_csv_contents(self):
+        enrolled, waiting = make_student("alice", year="JR"), make_student("bob")
+        enroll_student(enrolled, self.offering)
+        join_waitlist(waiting, self.offering)
+
+        response = self.roster()
+
+        self.assertEqual(response["Content-Type"], "text/csv")
+        self.assertIn('filename="CS101-roster.csv"', response["Content-Disposition"])
+        rows = list(csv.reader(io.StringIO(response.content.decode())))
+        self.assertEqual(rows[0], ["Student ID", "Last name", "First name", "Email", "Year", "Status", "Waitlist position"])
+        self.assertEqual(rows[1], ["S-alice", "Test", "Alice", "", "Junior", "Enrolled", ""])
+        self.assertEqual(rows[2], ["S-bob", "Test", "Bob", "", "Freshman", "Waitlisted", "1"])
+
+    def test_roster_csv_other_instructor_404(self):
+        other = make_offering(make_course("CS999"), self.offering.semester, instructor=make_instructor("prof2"))
+        self.assertEqual(self.roster(other).status_code, 404)
+
+    def test_roster_csv_escapes_commas(self):
+        student = make_student("carol")
+        student.user.last_name = "Smith, Jr."
+        student.user.save()
+        enroll_student(student, self.offering)
+
+        rows = list(csv.reader(io.StringIO(self.roster().content.decode())))
+
+        self.assertEqual(rows[1][1], "Smith, Jr.")

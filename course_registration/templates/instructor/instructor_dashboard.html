@@ -14,9 +14,11 @@
         </div>
     </div>
 
+    {% for semester, offerings in semesters %}
     <div class="card shadow-sm mb-4">
         <div class="card-header fw-bold">
-            Courses {% if semester %} - {{ semester.name }}{% endif %}
+            {{ semester.name }}
+            <span class="text-muted fw-normal small">· {{ semester.start_date|date:"M j" }} – {{ semester.end_date|date:"M j, Y" }}</span>
         </div>
 
         <div class="card-body">
@@ -65,12 +67,7 @@
                                 {% empty %}
                                     <span class="text-muted">No students yet</span>
                                 {% endfor %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="8" class="text-center text-muted">
-                                No course offerings assigned.
+                                <a class="d-inline-block mt-1" href="{% url 'roster_csv' offering.id %}">Download roster (CSV)</a>
                             </td>
                         </tr>
                         {% endfor %}
@@ -79,6 +76,11 @@
             </div>
         </div>
     </div>
+    {% empty %}
+    <div class="card shadow-sm mb-4"><div class="card-body text-muted">
+        No current or upcoming course offerings assigned.
+    </div></div>
+    {% endfor %}
 
 </div>
 {% endblock %}

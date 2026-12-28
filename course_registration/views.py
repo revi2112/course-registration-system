@@ -1,5 +1,8 @@
+import csv
+
 from django.contrib import messages
 from django.db.models import Count, Prefetch, Q
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.contrib.auth.decorators import login_required
@@ -238,38 +241,62 @@ def instructor_dashboard(request):
     instructor = request.user.instructorprofile
     today = timezone.localdate()
 
-    semester = (
-        Semester.objects.filter(start_date__lte=today, end_date__gte=today)
-        .order_by("-start_date")
-        .first()
+    offerings = (
+        CourseOffering.objects.filter(instructor=instructor, semester__end_date__gte=today)
+        .select_related("course", "semester", "classroom")
+        .prefetch_related(
+            "meetings",
+            Prefetch(
+                "enrollment_set",
+                queryset=Enrollment.objects.filter(status="ENROLLED")
+                .select_related("student__user")
+                .order_by("student__student_id"),
+                to_attr="roster",
+            ),
+        )
+        .annotate(waitlist_count=Count("enrollment", filter=Q(enrollment__status="WAITLISTED")))
+        .order_by("semester__start_date", "course__course_code")
     )
 
-    if semester:
-        offerings = (
-            CourseOffering.objects.filter(instructor=instructor, semester=semester)
-            .select_related("course", "semester", "classroom")
-            .prefetch_related(
-                "meetings",
-                Prefetch(
-                    "enrollment_set",
-                    queryset=Enrollment.objects.filter(status="ENROLLED")
-                    .select_related("student__user")
-                    .order_by("student__student_id"),
-                    to_attr="roster",
-                ),
-            )
-            .annotate(waitlist_count=Count("enrollment", filter=Q(enrollment__status="WAITLISTED")))
-            .order_by("course__course_code")
-        )
-    else:
-        offerings = CourseOffering.objects.none()
+    # [(semester, [offerings])] for the current and upcoming semesters, in date order.
+    semesters = {}
+    for offering in offerings:
+        semesters.setdefault(offering.semester, []).append(offering)
 
     return render(
         request,
         "instructor/instructor_dashboard.html",
-        {
-            "instructor": instructor,
-            "offerings": offerings,
-            "semester": semester,
-        },
+        {"instructor": instructor, "semesters": list(semesters.items())},
     )
+
+
+ROSTER_HEADER = ["Student ID", "Last name", "First name", "Email", "Year", "Status", "Waitlist position"]
+
+
+@instructor_required
+def roster_csv(request, offering_id):
+    offering = get_object_or_404(
+        CourseOffering.objects.select_related("course"),
+        id=offering_id,
+        instructor=request.user.instructorprofile,
+    )
+    rows = Enrollment.objects.filter(course_offering=offering).select_related("student__user")
+    enrolled = rows.filter(status="ENROLLED").order_by("student__student_id")
+    waitlisted = rows.filter(status="WAITLISTED").order_by("waitlisted_at", "id")
+
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = f'attachment; filename="{offering.course.course_code}-roster.csv"'
+    writer = csv.writer(response)
+    writer.writerow(ROSTER_HEADER)
+    for position, enrollment in [(None, e) for e in enrolled] + list(enumerate(waitlisted, start=1)):
+        student, user = enrollment.student, enrollment.student.user
+        writer.writerow([
+            student.student_id,
+            user.last_name,
+            user.first_name,
+            user.email,
+            student.get_year_of_study_display(),
+            enrollment.get_status_display(),
+            position or "",
+        ])
+    return response

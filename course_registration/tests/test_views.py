@@ -141,7 +141,8 @@ class InstructorDashboardTest(TestCase):
 
         response = self.client.get(reverse("instructor_dashboard"))
 
-        row = response.context["offerings"][0]
+        (_, offerings), = response.context["semesters"]
+        row = offerings[0]
         self.assertEqual(row.waitlist_count, 1)
         self.assertEqual([e.student for e in row.roster], [enrolled])
         self.assertContains(response, enrolled.student_id)
