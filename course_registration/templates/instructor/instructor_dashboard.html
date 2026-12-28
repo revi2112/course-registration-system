@@ -1,9 +1,9 @@
-{% extends "base/home.html" %}
+{% extends "base/base.html" %}
 
 {% block title %}Instructor Dashboard{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
+<div>
 
     <div class="card shadow-lg border-0 mb-4">
         <div class="card-body p-4">
@@ -30,6 +30,8 @@
                             <th>Capacity</th>
                             <th>Location</th>
                             <th>Meetings</th>
+                            <th>Waitlist</th>
+                            <th>Roster</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -41,7 +43,7 @@
                             <td>{{ offering.max_capacity }}</td>
                             <td>
                                 {% if offering.classroom %}
-                                    {{ offering.classroom.building }} {{ offering.classroom.room_number }}
+                                    {{ offering.classroom.building_name }} {{ offering.classroom.room_number }}
                                 {% else %}
                                     -
                                 {% endif %}
@@ -56,10 +58,18 @@
                                     <span class="text-muted">No meetings</span>
                                 {% endfor %}
                             </td>
+                            <td>{{ offering.waitlist_count }}</td>
+                            <td class="small">
+                                {% for enrollment in offering.roster %}
+                                    <div>{{ enrollment.student.user.get_full_name|default:enrollment.student.user.username }} ({{ enrollment.student.student_id }})</div>
+                                {% empty %}
+                                    <span class="text-muted">No students yet</span>
+                                {% endfor %}
+                            </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="6" class="text-center text-muted">
+                            <td colspan="8" class="text-center text-muted">
                                 No course offerings assigned.
                             </td>
                         </tr>

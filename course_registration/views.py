@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.contrib.auth.decorators import login_required
@@ -9,11 +10,14 @@ from course_registration.decorators import instructor_required, student_required
 from course_registration.models import *
 from course_registration.services.enrollment_service import (
     EnrollmentError,
+    check_registration_open,
     drop_enrollment,
     enroll_student,
     join_waitlist,
+    missing_prerequisites,
     waitlist_position,
 )
+from course_registration.services.schedule import build_weekly_schedule
 
 # Create your views here.
 
@@ -39,57 +43,69 @@ def student_dashboard(request):
     if request.method == "POST":
         semester_id = request.POST.get("semester_id")
         semester = get_object_or_404(Semester, id=semester_id)
-        today = timezone.localdate()
-
-        if not (semester.registration_open_date <= today <= semester.registration_close_date):
-            messages.error(request, "Registration is not open for this semester.")
+        try:
+            check_registration_open(semester)
+        except EnrollmentError as e:
+            messages.error(request, str(e))
             return redirect("student_dashboard")
         return redirect("student_registration", semester_id=semester.id)
 
     return render(request, "student/student_dashboard.html", {"student": student, "semesters": semesters})
 
+def _offering_state(offering, my_status):
+    if my_status in ("ENROLLED", "WAITLISTED"):
+        return my_status.lower()
+    if offering.status != "OPEN":
+        return "closed"
+    if offering.enrolled_count >= offering.max_capacity:
+        return "full"
+    return "available"
+
+
 @student_required
 def student_registration(request, semester_id):
-    student = request.user.studentprofile # if any related name is given in student model while binding use we can use that 
-    semester = get_object_or_404(Semester, id = semester_id) # raises 404 if not found. semester = none
-    today = timezone.localdate()
-    if not (semester.registration_open_date <= today <= semester.registration_close_date):
-        messages.error(request, "Registration is not open for this semester.")
+    student = request.user.studentprofile
+    semester = get_object_or_404(Semester, id=semester_id)
+    try:
+        check_registration_open(semester)
+    except EnrollmentError as e:
+        messages.error(request, str(e))
         return redirect("student_dashboard")
- 
-        #prefetch is used in reverse fk or mamy to many #in djngo orm model instance = instance or id = id 
-    course_offerings = CourseOffering.objects.filter(semester = semester).\
-                            select_related("course", "instructor__user", "classroom").\
-                            prefetch_related("meetings").\
-                            order_by("course__course_code")
-    
-    
-    active_enrollments = Enrollment.objects.filter(
-                            student=student,
-                            course_offering__semester=semester,
-                            status="ENROLLED",
-                        ).select_related("course_offering__course").prefetch_related("course_offering__meetings")
 
-    active_offering_ids = set(
-        active_enrollments.values_list("course_offering_id", flat=True)
+    course_offerings = (
+        CourseOffering.objects.filter(semester=semester)
+        .select_related("course", "instructor__user", "classroom")
+        .prefetch_related("meetings")
+        .order_by("course__course_code")
     )
-    waitlist_positions = {
-        e.course_offering_id: waitlist_position(e)
-        for e in Enrollment.objects.filter(student=student, course_offering__semester=semester, status="WAITLISTED")
+    my_enrollments = {
+        e.course_offering_id: e
+        for e in Enrollment.objects.filter(
+            student=student, course_offering__semester=semester, status__in=["ENROLLED", "WAITLISTED"]
+        )
     }
-    for offering in course_offerings:
-        offering.waitlist_position = waitlist_positions.get(offering.id)
-    
-    context = {
-        "student": student, 
-        "semester": semester,
-        "course_list": course_offerings,
-        "active_enrollments": active_enrollments,
-        "active_offering_ids": active_offering_ids,
 
+    rows = []
+    for offering in course_offerings:
+        mine = my_enrollments.get(offering.id)
+        rows.append({
+            "offering": offering,
+            "seats_left": max(offering.max_capacity - offering.enrolled_count, 0),
+            "missing_prereqs": missing_prerequisites(student, offering.course),
+            "state": _offering_state(offering, mine.status if mine else None),
+            "position": waitlist_position(mine) if mine else None,
+        })
+
+    active_enrollments = [e for e in my_enrollments.values() if e.status == "ENROLLED"]
+    context = {
+        "student": student,
+        "semester": semester,
+        "rows": rows,
+        "active_enrollments": active_enrollments,
     }
-    return render(request, "student/student_registration.html", context)    
-    
+    return render(request, "student/student_registration.html", context)
+
+
 @student_required
 @require_POST
 def enroll_in_course(request, offering_id):
@@ -147,12 +163,21 @@ def my_enrollments(request):
     for enrollment in enrollments:
         enrollment.position = waitlist_position(enrollment)
 
+    # The timetable and credit total cover the most recent semester the student is enrolled in.
+    enrolled = [e for e in enrollments if e.status == "ENROLLED"]
+    if enrolled:
+        latest_semester_id = enrolled[0].course_offering.semester_id
+        enrolled = [e for e in enrolled if e.course_offering.semester_id == latest_semester_id]
+
     return render(
         request,
         "student/my_enrollments.html",
         {
             "student": student,
             "enrollments": enrollments,
+            "schedule": build_weekly_schedule(enrolled),
+            "schedule_semester": enrolled[0].course_offering.semester if enrolled else None,
+            "total_credits": sum(e.course_offering.course.credits for e in enrolled),
         },
     )
     
@@ -186,7 +211,17 @@ def instructor_dashboard(request):
         offerings = (
             CourseOffering.objects.filter(instructor=instructor, semester=semester)
             .select_related("course", "semester", "classroom")
-            .prefetch_related("meetings")
+            .prefetch_related(
+                "meetings",
+                Prefetch(
+                    "enrollment_set",
+                    queryset=Enrollment.objects.filter(status="ENROLLED")
+                    .select_related("student__user")
+                    .order_by("student__student_id"),
+                    to_attr="roster",
+                ),
+            )
+            .annotate(waitlist_count=Count("enrollment", filter=Q(enrollment__status="WAITLISTED")))
             .order_by("course__course_code")
         )
     else:

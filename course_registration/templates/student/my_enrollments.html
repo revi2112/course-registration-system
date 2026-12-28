@@ -1,15 +1,38 @@
-{% extends "base/home.html" %}
+{% extends "base/base.html" %}
 
 {% block title %}My Enrollments{% endblock %}
 
 {% block content %}
-<div class="container mt-4">
-
-    {% for message in messages %}
-        <div class="alert alert-{{ message.tags }}" role="alert">{{ message }}</div>
-    {% endfor %}
-
+<div>
     <h3 class="fw-bold mb-3">My Enrollments</h3>
+
+    {% if schedule_semester %}
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-baseline mb-3">
+                <h5 class="fw-bold mb-0">Weekly Schedule — {{ schedule_semester.name }}</h5>
+                <span class="text-muted">{{ total_credits }} credit{{ total_credits|pluralize }}</span>
+            </div>
+            <div class="row row-cols-1 row-cols-md-5 g-2">
+                {% for day, meetings in schedule %}
+                <div class="col">
+                    <div class="border rounded p-2 h-100 bg-white">
+                        <div class="fw-semibold small text-uppercase text-muted mb-2">{{ day }}</div>
+                        {% for meeting in meetings %}
+                            <div class="small mb-2">
+                                <strong>{{ meeting.course_offering.course.course_code }}</strong><br>
+                                {{ meeting.start_time|time:"H:i" }}–{{ meeting.end_time|time:"H:i" }}
+                            </div>
+                        {% empty %}
+                            <div class="small text-muted">—</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <div class="card shadow-sm">
         <div class="card-body table-responsive">
