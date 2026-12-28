@@ -85,3 +85,22 @@ class PrerequisiteCycleTest(TestCase):
 
     def test_unrelated_prereq_allowed(self):
         CoursePrerequisite(course=self.cs201, prerequisite_course=make_course("MA101")).full_clean()
+
+
+class DeleteProtectionTest(TestCase):
+    def test_department_with_students_cannot_be_deleted(self):
+        student = make_student()
+        with self.assertRaises(ProtectedError):
+            student.department.delete()
+
+    def test_course_with_history_cannot_be_deleted(self):
+        course = make_course("CS101")
+        complete(make_student(), course)
+        with self.assertRaises(ProtectedError):
+            course.delete()
+
+    def test_offering_with_enrollments_cannot_be_deleted(self):
+        offering = make_offering(make_course("CS101"), make_semester())
+        Enrollment.objects.create(student=make_student(), course_offering=offering, status="ENROLLED")
+        with self.assertRaises(ProtectedError):
+            offering.delete()

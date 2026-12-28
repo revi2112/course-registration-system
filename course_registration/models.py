@@ -23,7 +23,7 @@ class StudentProfile(models.Model):
     ]
     
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete= models.CASCADE)
-    department = models.ForeignKey(Department, on_delete = models.CASCADE)
+    department = models.ForeignKey(Department, on_delete=models.PROTECT)
     student_id = models.CharField(max_length=20, unique=True)
     year_of_study = models.CharField(max_length = 2, choices = YEAR_CHOICES)
     
@@ -33,7 +33,7 @@ class StudentProfile(models.Model):
 class InstructorProfile(models.Model):
     
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete= models.CASCADE)
-    department = models.ForeignKey(Department, on_delete = models.CASCADE)
+    department = models.ForeignKey(Department, on_delete=models.PROTECT)
     employee_id = models.CharField(max_length=20, unique=True)
     designation = models.CharField(max_length=100)
 
@@ -46,7 +46,7 @@ class Course(models.Model):
     course_code = models.CharField(max_length=20, unique=True)
     description = models.TextField(blank = True)
     credits = models.PositiveIntegerField()
-    department = models.ForeignKey(Department, on_delete=models.CASCADE)
+    department = models.ForeignKey(Department, on_delete=models.PROTECT)
     
     def __str__(self):
         return f"{self.title} ({self.course_code})"
@@ -133,7 +133,7 @@ class Classroom(models.Model):
     
 class CompletedCourse(models.Model):
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE)
-    course = models.ForeignKey(Course, on_delete=models.CASCADE)
+    course = models.ForeignKey(Course, on_delete=models.PROTECT)
     semester = models.ForeignKey(Semester, on_delete = models.SET_NULL, null = True, blank = True)
     grade = models.CharField(max_length=5)
     completed_on = models.DateField()   
@@ -150,8 +150,8 @@ class CourseOffering(models.Model):
         ("CANCELLED", "Cancelled")
     ]
     
-    course = models.ForeignKey(Course, on_delete=models.CASCADE)
-    semester = models.ForeignKey(Semester, on_delete=models.CASCADE)
+    course = models.ForeignKey(Course, on_delete=models.PROTECT)
+    semester = models.ForeignKey(Semester, on_delete=models.PROTECT)
     instructor = models.ForeignKey(InstructorProfile, on_delete=models.SET_NULL, null=True, blank=True)
     classroom = models.ForeignKey(Classroom, on_delete=models.SET_NULL, null=True, blank=True)
     
@@ -183,7 +183,7 @@ class Enrollment(models.Model):
     ]
 
     student = models.ForeignKey(StudentProfile, on_delete=models.CASCADE)
-    course_offering = models.ForeignKey(CourseOffering, on_delete=models.CASCADE)
+    course_offering = models.ForeignKey(CourseOffering, on_delete=models.PROTECT)
 
     status = models.CharField(max_length=15, choices=STATUS_CHOICES)
     enrolled_at = models.DateTimeField(auto_now_add=True)
