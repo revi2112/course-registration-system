@@ -19,6 +19,7 @@ from course_registration.services.enrollment_service import (
     waitlist_position,
 )
 from course_registration.services.schedule import build_weekly_schedule
+from course_registration.services.transcript import transcript_summary
 
 # Create your views here.
 
@@ -195,6 +196,12 @@ def my_enrollments(request):
         },
     )
     
+@student_required
+def transcript(request):
+    context = {"student": request.user.studentprofile, **transcript_summary(request.user.studentprofile)}
+    return render(request, "student/transcript.html", context)
+
+
 @student_required
 @require_POST
 def drop_course(request, offering_id):
